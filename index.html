@@ -824,7 +824,6 @@
   const LEGACY_PROJECT_KEY = "safespace_studio_2026_project_v242";
   const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbwbFTU0VUovQmsJZJIfhYiN2N-CuD4hjlMyxgx-FuRufq9ihz-1miqy7jK56cGKTzmsEw/exec";
 
-  // Migrate retired/legacy models while keeping gemini-4-carbon valid
   const DEPRECATED_MAP = {
     "gemini-2.5-flash": "gemini-3.6-flash",
     "gemini-2.5-pro": "gemini-3.8-flash",
@@ -833,12 +832,9 @@
     "gemini-2.5-pro-preview-tts": "gemini-3.8-flash-tts"
   };
 
-  // Text LLM chain (Hydrogen 4 first, strong free-tier models before Lite)
   const TEXT_FALLBACK_CHAIN = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.1-pro-preview", "gemini-4-neon"];
-  // Vision & Global Matching chain — Free-tier friendly high-precision models only (no Pro limit:0, no weak 3.5-flash-lite)
   const VISION_FALLBACK_CHAIN = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"];
   const TTS_FALLBACK_CHAIN = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
-  // Per official Thinking guide: only gemini-4-hydrogen & gemini-4-neon support xhigh (gemini-4-carbon max is high)
   const XHIGH_MODELS = new Set(["gemini-4-hydrogen", "gemini-4-neon"]);
   const MINIMAL_MODELS = new Set(["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]);
 
@@ -875,9 +871,9 @@
   const state = {
     lang: "en",
     keys: [], keyCursor: 0, keyRotationMode: "smart_rotate",
-    keyModelHealth: new Map(), // `${key}::${model}` -> { status: "cooldown"|"exhausted"|"ready", until, hits429, lastUsed }
-    keyInvalidGlobal: new Map(), // key -> reason
-    demotedModels: new Map(), // model -> timestamp (sticky circuit breaker for timed-out/failing models)
+    keyModelHealth: new Map(),
+    keyInvalidGlobal: new Map(),
+    demotedModels: new Map(),
     audioBlob: null, audioUrl: "", audioDuration: 0, timelineSegments: [], scenes: [],
     sceneCountMode: "auto", flowMode: "auto",
     customFolderId: "", customFolderName: "", customFolderUrl: "",
@@ -894,10 +890,9 @@
     lastCreatedVoiceId: "", logEvents: [], logApiReqs: 0, logErrors: 0, logCollapsed: false,
     confirmClearScenesAt: 0, lastImageOrderBackup: null, dragSourceIdx: -1,
     analysisRunning: false, analysisCancelled: false, analysisAbortCtrl: null,
-    visionCardCache: new Map() // Caches Stage-1 visual cards so retries spend 0 quota on completed images
+    visionCardCache: new Map()
   };
 
-  // Null-safe DOM helpers
   const $ = (id) => document.getElementById(id);
   const getVal = (id, fb = "") => { const e = $(id); return e ? e.value : fb; };
   const setVal = (id, v) => { const e = $(id); if (e && v !== undefined && v !== null) e.value = v; };
@@ -905,7 +900,6 @@
   const on = (id, ev, fn) => { const e = $(id); if (e) e.addEventListener(ev, fn); };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const normModel = (m) => DEPRECATED_MAP[m] || m || "gemini-4-hydrogen";
-  // Never allow weak 3.5-flash-lite in Vision/Matching even if loaded from old localStorage
   const normVisionModel = (m) => {
     const nm = normModel(m);
     return (!nm || nm === "gemini-3.5-flash-lite") ? "gemini-4-hydrogen" : nm;
@@ -919,8 +913,10 @@
     try {
       const ta = document.createElement("textarea");
       ta.value = String(text || ""); ta.style.position = "fixed"; ta.style.opacity = "0";
-      document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
-      return true;
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return Boolean(ok);
     } catch (_e) { return false; }
   }
 
@@ -1783,7 +1779,6 @@
     try {
       const { timeoutMs: _tm, signal: _sg, ...restOpts } = opts || {};
       const method = String(restOpts.method || "GET").toUpperCase();
-      // Browser-safe Gemini v1beta headers ONLY (matches working Python Studio REST client; never sends custom Api-Revision)
       const baseHeaders = { "x-goog-api-key": key };
       if (method !== "GET" && method !== "HEAD") baseHeaders["Content-Type"] = "application/json";
       const res = await fetch(url, {
@@ -1917,13 +1912,11 @@
     throw lastErr || new Error("ALL_LLM_MODELS_FAILED");
   }
 
-  // High-Precision Multimodal Vision Caller (Interactions API Primary — No Custom Headers + generateContent Fallback + RPM Recovery)
   async function callVisionLlm({ parts, jsonSchema, model = null, thinkingLevel = "LOW", signal = null, timeoutMs = 85000, minPaceMs = 0 }) {
     const base = normVisionModel(model || getVal("opt-vision-model", "gemini-4-hydrogen"));
     const cands = orderWithCircuitBreaker(base, VISION_FALLBACK_CHAIN);
     let lastErr = null;
 
-    // Pass 0: immediately ready keys/models; Pass 1: wait out short RPM cooldowns up to 68s
     for (let pass = 0; pass < 2; pass++) {
       const allowWaitMs = pass === 0 ? Math.max(8000, minPaceMs + 1000) : 68000;
 
@@ -2076,16 +2069,19 @@
   };
 
   async function sliceAudio16k(blob, chunkMin = 2) {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!AudioCtx || !OfflineCtx) throw new Error("Web Audio API not supported in this browser.");
+    const ctx = new AudioCtx();
     const dec = await ctx.decodeAudioData(await blob.arrayBuffer());
     const sr = 16000, tot = dec.duration, cSec = Math.max(30, chunkMin * 60), chunks = [];
     for (let off = 0; off < tot; off += cSec) {
-      const d = Math.min(cSec, tot - off), offCtx = new OfflineAudioContext(1, Math.max(1, Math.floor(d * sr)), sr);
+      const d = Math.min(cSec, tot - off), offCtx = new OfflineCtx(1, Math.max(1, Math.floor(d * sr)), sr);
       const src = offCtx.createBufferSource(); src.buffer = dec; src.connect(offCtx.destination); src.start(0, off, d);
       const ren = await offCtx.startRendering();
       chunks.push({ offsetSec: off, durationSec: d, wavBytes: wrapWav(f32ToPcm(ren.getChannelData(0)), sr, 1) });
     }
-    ctx.close();
+    try { ctx.close(); } catch (_e) {}
     return { totalSec: tot, chunks };
   }
 
@@ -2206,7 +2202,7 @@
     g.fillStyle = "#f5c56b"; g.font = "bold 28px Inter,Cairo,sans-serif"; g.textAlign = "center"; g.fillText(`Scene #${String(num).padStart(2, "0")} • ${spk || "Safe Space"}`, 320, 145);
     g.fillStyle = "#cbd5e1"; g.font = "20px Inter,Cairo,sans-serif"; g.fillText((cap || "Ready for Drive / Flow").slice(0, 44), 320, 200);
     g.fillStyle = "#34d399"; g.font = "15px monospace"; g.fillText("Pull from Drive or Generate AI", 320, 255);
-    return c.toDataURL("image/png");
+    try { return c.toDataURL("image/png"); } catch (_e) { return ""; }
   }
 
   function isRealSceneImage(sc) {
@@ -2358,31 +2354,31 @@
     return { matrix, reasons };
   }
 
-  // Official Gemini Token-Optimal 384x216 JPEG: both dims <= 384px = flat 258 tokens/image (6x cheaper than 512x288!)
   function makeVisionThumb(dataUrl, labelNum) {
     return new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
-        const w = 384, h = 216;
-        const c = document.createElement("canvas"); c.width = w; c.height = h;
-        const ctx = c.getContext("2d");
-        ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, h);
-        const ir = img.naturalWidth / Math.max(1, img.naturalHeight), cr = w / h;
-        let dw = w, dh = h;
-        if (ir > cr) { dw = w; dh = w / ir; } else { dh = h; dw = h * ir; }
-        ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
-        ctx.fillStyle = "rgba(0,0,0,0.82)"; ctx.fillRect(4, 4, 70, 24);
-        ctx.fillStyle = "#fde047"; ctx.font = "bold 14px monospace"; ctx.textAlign = "left";
-        ctx.fillText(`IMG_${labelNum}`, 9, 21);
-        const out = c.toDataURL("image/jpeg", 0.76);
-        resolve(out.slice(out.indexOf("base64,") + 7));
+        try {
+          const w = 384, h = 216;
+          const c = document.createElement("canvas"); c.width = w; c.height = h;
+          const ctx = c.getContext("2d");
+          ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, h);
+          const ir = img.naturalWidth / Math.max(1, img.naturalHeight), cr = w / h;
+          let dw = w, dh = h;
+          if (ir > cr) { dw = w; dh = w / ir; } else { dh = h; dw = h * ir; }
+          ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+          ctx.fillStyle = "rgba(0,0,0,0.82)"; ctx.fillRect(4, 4, 70, 24);
+          ctx.fillStyle = "#fde047"; ctx.font = "bold 14px monospace"; ctx.textAlign = "left";
+          ctx.fillText(`IMG_${labelNum}`, 9, 21);
+          const out = c.toDataURL("image/jpeg", 0.76);
+          resolve(out.slice(out.indexOf("base64,") + 7));
+        } catch (_e) { resolve(""); }
       };
       img.onerror = () => resolve("");
       img.src = dataUrl;
     });
   }
 
-  // Exact Global Maximum-Weight Assignment (Hungarian / Kuhn-Munkres)
   function solveHungarianMax(scoreMatrix, rows, cols) {
     const n = Math.max(rows, cols);
     if (!n) return [];
@@ -2409,7 +2405,6 @@
     return assign;
   }
 
-  // Stage 1 Helper: Extract structured Visual Cards (10 token-optimal 384px images/batch + 0-quota cache!)
   async function extractVisualCards(realPool, targetIndices, visionModel, signal) {
     const cardSchema = {
       type: "object",
@@ -2448,7 +2443,6 @@
     }
     if (!uncached.length) return cards;
 
-    // 10 images * 258 tokens = ~2,580 tokens/call (~150KB) -> 35 images take ONLY 4 API calls!
     const bSize = 10;
     const paceMs = getActivePoolKeys().length <= 1 ? 6500 : 1500;
     for (let q = 0; q < uncached.length; q += bSize) {
@@ -2498,7 +2492,6 @@ For each image return an objective visual description card:
     return cards;
   }
 
-  // Stage 2 Helper: ONE Global 1-to-1 Match Call comparing ALL Images ↔ ALL Scenes simultaneously!
   async function runGlobal1to1Solver(imageEntries, cleanScenes, model, signal) {
     const M = imageEntries.length, N = cleanScenes.length;
     const globalSchema = {
@@ -2545,7 +2538,6 @@ ${JSON.stringify(cleanScenes)}`;
     return { assignments: list, modelUsed: r.modelUsed };
   }
 
-  // Unified Analysis Dispatcher (v2.8)
   async function runUnifiedAnalysis({ autoTriggered = false } = {}) {
     if (state.analysisRunning) {
       if (!autoTriggered) toast(state.lang === "ar-EG" ? "⏳ في تحليل شغال حالياً — اضغط «⏹️ إيقاف فوري» الأول." : "⏳ Analysis is already running — click Stop first.", "warn");
@@ -2591,7 +2583,6 @@ ${JSON.stringify(cleanScenes)}`;
       const M = realPool.length, N = state.scenes.length;
       const cleanScenes = buildCleanSceneCatalog(state.scenes);
 
-      // PHASE A: GLOBAL 1-TO-1 MATCHING
       if (mode !== "validate_images") {
         setTxt("drive-pull-status-text", `🧠 Running [${mode}] for ${M} images ↔ ${N} scenes via ${visionModel}...`);
         setLogOp(`Match (${mode})`, 0, M, true);
@@ -2703,7 +2694,6 @@ ${JSON.stringify(cleanScenes)}`;
         renderGrid(); renderThumbs(); drawCinema(0); scheduleSave();
       }
 
-      // PHASE B: IMAGE QA VALIDATOR (10 token-optimal 384px images/batch, cast-lock stripped)
       if (mode === "validate_images" || mode === "validate_and_match") {
         const valTargets = [];
         state.scenes.forEach((sc, i) => { if (isRealSceneImage(sc)) valTargets.push(i); });
@@ -2958,7 +2948,7 @@ Return JSON {results:[{sceneNumber, status:"ok"|"warn"|"fail", score:0..100, vis
       </div>`;
     }).join("");
     grid.querySelectorAll("[data-sc-f]").forEach((el) => { el.oninput = () => { const sc = state.scenes[Number(el.dataset.scI)]; if (sc) sc[el.dataset.scF] = el.value; refreshFlowBox(); scheduleSave(); }; });
-    grid.querySelectorAll("[data-sc-prev]").forEach((el) => { el.onclick = () => { const sc = state.scenes[Number(el.dataset.scPrev)]; if (sc) { state.cinemaVirtualTime = sc.startSec + 0.05; if (state.audioBlob) $("main-audio-player").currentTime = sc.startSec; drawCinema(state.cinemaVirtualTime); } }; });
+    grid.querySelectorAll("[data-sc-prev]").forEach((el) => { el.onclick = () => { const sc = state.scenes[Number(el.dataset.scPrev)]; if (sc) { state.cinemaVirtualTime = sc.startSec + 0.05; if (state.audioBlob && $("main-audio-player")) $("main-audio-player").currentTime = sc.startSec; drawCinema(state.cinemaVirtualTime); } }; });
     grid.querySelectorAll("[data-sc-drag]").forEach((el) => {
       const idx = Number(el.dataset.scDrag);
       el.ondragstart = (e) => { state.dragSourceIdx = idx; el.classList.add("opacity-50"); e.dataTransfer?.setData("text/plain", String(idx)); };
@@ -3227,7 +3217,7 @@ Return JSON {results:[{sceneNumber, status:"ok"|"warn"|"fail", score:0..100, vis
           </select>
           <input data-tf="style" data-ti="${i}" type="text" dir="ltr" value="${esc(tr.style)}" placeholder="speech_metadata.style (short English)" class="flex-1 min-w-[150px] rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1 font-mono text-[11px] text-sky-200" />
           <button type="button" data-tp="${i}" class="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-600 text-white font-bold">${t("turnPreview")}</button>
-          <button type="button" data-td="${i}" class="px-2 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 font-bold">🗑️</button>
+          <button type="button" data-td="${i}" class="px-2.5 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 font-bold">🗑️</button>
         </div>
         <textarea data-tf="text" data-ti="${i}" rows="2" class="w-full rounded-lg bg-slate-900/90 border border-slate-700 px-2.5 py-1.5 text-slate-100">${esc(tr.text)}</textarea>
       </div>`).join("");
@@ -3406,20 +3396,24 @@ Return JSON {results:[{sceneNumber, status:"ok"|"warn"|"fail", score:0..100, vis
 
   async function exportVideo() {
     if (!state.scenes.length) return toast("Direct a storyboard or pull images first!", "warn");
-    const mime = typeof MediaRecorder !== "undefined" ? (["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find((m) => MediaRecorder.isTypeSupported(m)) || "") : "";
-    if (!mime) return toast("MediaRecorder unsupported — use Chrome.", "err");
+    let mime = "";
+    try {
+      mime = typeof MediaRecorder !== "undefined" ? (["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find((m) => MediaRecorder.isTypeSupported(m)) || "") : "";
+    } catch (_e) { mime = ""; }
+    if (!mime) return toast("MediaRecorder unsupported in this frame — open in Chrome.", "err");
     stopCinema(); state.exportCancelled = false;
     $("export-progress-box")?.classList.remove("hidden"); setTxt("export-progress-text", "⏳ Preloading all images...");
     await preloadAllImages();
     const c = $("cinema-canvas"), tot = totalDur();
     setLogOp("Video Export", 0, Math.ceil(tot), true); addLog(`🎥 Exporting video (${fmtTime(tot)} • ${state.scenes.length} scenes)`, "info");
-    const cStream = c.captureStream(30); let aCtx = null, stream = cStream;
+    let aCtx = null, stream = c.captureStream(30);
     if (state.audioBlob) {
       try {
-        aCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        aCtx = new AudioCtx();
         const dec = await aCtx.decodeAudioData(await state.audioBlob.arrayBuffer()), dst = aCtx.createMediaStreamDestination(), src = aCtx.createBufferSource();
         src.buffer = dec; src.connect(dst); src.connect(aCtx.destination);
-        stream = new MediaStream([...cStream.getVideoTracks(), ...dst.stream.getAudioTracks()]); src.start(0);
+        stream = new MediaStream([...stream.getVideoTracks(), ...dst.stream.getAudioTracks()]); src.start(0);
       } catch (e) { addLog(`⚠️ Audio mux warning: ${e.message}`, "warn"); }
     }
     const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4500000 }), chunks = [];
@@ -3438,7 +3432,7 @@ Return JSON {results:[{sceneNumber, status:"ok"|"warn"|"fail", score:0..100, vis
       }
       requestAnimationFrame(step);
     });
-    rec.stop(); await done; if (aCtx) aCtx.close();
+    rec.stop(); await done; if (aCtx) { try { aCtx.close(); } catch (_e) {} }
     $("export-progress-box")?.classList.add("hidden"); setLogOp(t("statusReady"), null, null, false);
     if (state.exportCancelled) return toast("⏹️ Export cancelled.", "warn");
     const ext = mime.includes("mp4") ? "mp4" : "webm", url = URL.createObjectURL(new Blob(chunks, { type: mime })), a = document.createElement("a");
@@ -3701,7 +3695,7 @@ Return JSON {results:[{sceneNumber, status:"ok"|"warn"|"fail", score:0..100, vis
 
     ["opt-api-keys", "opt-key-rotation", "opt-image-model", "opt-llm-model", "opt-thinking-level", "opt-transcribe-model", "opt-analysis-mode", "opt-vision-model", "chk-auto-vision-match", "opt-energy-mode", "opt-sec-per-scene", "opt-batch-size", "opt-chunk-minutes", "opt-key-pacing", "opt-cast", "opt-brand", "drive-gas-url", "drive-gas-pin", "drive-root-folder-name", "drive-episode-slug", "chk-cloud-autosave-enabled", "chk-cloud-sync-keys"].forEach((id) => on(id, "change", () => { syncKeys(); updateFolderBadges(); updateDynUI(); scheduleSave(); }));
     ["tts-speaker1-name", "tts-speaker2-name"].forEach((id) => on(id, "input", () => { renderTts(); scheduleSave(); }));
-    on("btn-clear-saved-local", "click", () => { localStorage.removeItem(STORAGE_SETTINGS); localStorage.removeItem(STORAGE_PROJECT); toast("🧹 Cleared local storage.", "info"); });
+    on("btn-clear-saved-local", "click", () => { try { localStorage.removeItem(STORAGE_SETTINGS); localStorage.removeItem(STORAGE_PROJECT); } catch (_e) {} toast("🧹 Cleared local storage.", "info"); });
     on("btn-quick-test-api", "click", () => { $("ref-modal")?.classList.remove("hidden"); runDiagnostics(); });
     on("btn-modal-run-diag", "click", runDiagnostics);
 
@@ -3806,9 +3800,9 @@ Return JSON {results:[{sceneNumber, status:"ok"|"warn"|"fail", score:0..100, vis
     });
 
     on("opt-aspect-ratio", "change", () => { drawCinema(state.cinemaVirtualTime); refreshFlowBox(); updateDynUI(); });
-    on("btn-cinema-play", "click", () => { if (!state.scenes.length) return toast("Add scenes first!", "warn"); if (state.cinemaPlaying) return stopCinema(); state.cinemaPlaying = true; state.cinemaLastTs = 0; if (state.audioBlob) { $("main-audio-player").currentTime = state.cinemaVirtualTime; $("main-audio-player").play().catch(() => {}); } state.cinemaRafId = requestAnimationFrame(cinemaTick); });
-    on("btn-cinema-restart", "click", () => { state.cinemaVirtualTime = 0; if (state.audioBlob) $("main-audio-player").currentTime = 0; drawCinema(0); });
-    on("cinema-timeline-bar", "click", (e) => { if (!state.scenes.length) return; const r = e.currentTarget.getBoundingClientRect(), rtl = getComputedStyle(e.currentTarget).direction === "rtl", ratio = rtl ? Math.max(0, Math.min(1, (r.right - e.clientX) / r.width)) : Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); state.cinemaVirtualTime = ratio * totalDur(); if (state.audioBlob) $("main-audio-player").currentTime = state.cinemaVirtualTime; drawCinema(state.cinemaVirtualTime); });
+    on("btn-cinema-play", "click", () => { if (!state.scenes.length) return toast("Add scenes first!", "warn"); if (state.cinemaPlaying) return stopCinema(); state.cinemaPlaying = true; state.cinemaLastTs = 0; if (state.audioBlob && $("main-audio-player")) { $("main-audio-player").currentTime = state.cinemaVirtualTime; $("main-audio-player").play().catch(() => {}); } state.cinemaRafId = requestAnimationFrame(cinemaTick); });
+    on("btn-cinema-restart", "click", () => { state.cinemaVirtualTime = 0; if (state.audioBlob && $("main-audio-player")) $("main-audio-player").currentTime = 0; drawCinema(0); });
+    on("cinema-timeline-bar", "click", (e) => { if (!state.scenes.length) return; const r = e.currentTarget.getBoundingClientRect(), rtl = getComputedStyle(e.currentTarget).direction === "rtl", ratio = rtl ? Math.max(0, Math.min(1, (r.right - e.clientX) / r.width)) : Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); state.cinemaVirtualTime = ratio * totalDur(); if (state.audioBlob && $("main-audio-player")) $("main-audio-player").currentTime = state.cinemaVirtualTime; drawCinema(state.cinemaVirtualTime); });
     on("btn-export-webm", "click", exportVideo);
     on("btn-cancel-export", "click", () => { state.exportCancelled = true; });
     on("btn-render-thumbs", "click", renderThumbs);
