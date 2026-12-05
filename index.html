@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070b14" />
-  <title>استوديو Safe Space الكوميك الساخر — 2026 v2.4.2</title>
+  <title>استوديو Safe Space الكوميك الساخر — 2026 v2.5</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -30,7 +30,7 @@
         <div>
           <h1 class="text-sm sm:text-base font-black text-white flex flex-wrap items-center gap-2">
             <span>استوديو Safe Space الكوميك الساخر</span>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">v2.4.2 • Dec 2026 Verified</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">v2.5 • Dec 2026 Verified</span>
           </h1>
           <p class="text-[11px] text-slate-400">رحمن | معمارية موناد — Hydrogen 4 (Medium) + Argon 39.948 + سحب Drive غير محدود + TTS 3.8 + Antigravity</p>
         </div>
@@ -394,16 +394,18 @@
 
         <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/75 border border-slate-800 px-3 py-2 text-[11px]">
           <span>📂 الفولدر النشط للسحب: <strong id="storyboard-folder-badge" class="text-emerald-300 font-mono">تلقائي (Flow_Inbox)</strong></span>
-          <span id="scenes-count-badge" class="font-mono text-amber-300 font-bold">0 مشهد حالياً</span>
-        </div>
-
-        <div id="drive-pull-progress-box" class="hidden rounded-xl bg-emerald-950/35 border border-emerald-400/40 p-3 space-y-1.5 text-xs">
-          <div class="flex items-center justify-between">
-            <span id="drive-pull-status-text" class="font-bold text-emerald-200">☁️ جاري فحص الفولدر...</span>
-            <button id="btn-cancel-drive-pull" type="button" class="px-2.5 py-1 rounded-lg bg-rose-900/80 hover:bg-rose-800 text-rose-100 text-[11px] font-bold">⏹️ إيقاف السحب</button>
-          </div>
-          <div class="w-full h-2.5 rounded-full bg-slate-900 overflow-hidden">
-            <div id="drive-pull-bar" class="h-full bg-gradient-to-l from-emerald-400 to-sky-400 w-0 transition-all"></div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <select id="opt-drive-sort" title="طريقة ترتيب الصور عند السحب أو الاستيراد" class="rounded-lg bg-slate-900 border border-sky-500/40 px-2 py-1 text-[11px] text-sky-200 font-bold">
+              <option value="smart" selected>🎯 ترتيب ذكي (رقم المشهد / وقت التوليد)</option>
+              <option value="created_asc">⏱️ وقت التوليد: أقدم → أحدث (1 → N)</option>
+              <option value="created_desc">⏱️ وقت التوليد: أحدث → أقدم (عكسي)</option>
+              <option value="name_asc">🔤 الاسم والرقم: 1 → 99</option>
+              <option value="name_desc">🔤 الاسم والرقم: 99 → 1</option>
+            </select>
+            <button id="btn-reverse-images" type="button" title="عكس ترتيب الصور فقط مع إبقاء الوصف ثابتاً" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-200 font-bold border border-amber-500/35">🔀 عكس الصور</button>
+            <button id="btn-clear-images-only" type="button" title="مسح الصور المستوردة فقط والاحتفاظ بالوصف والبرومبتات لإعادة الاستيراد" class="px-2.5 py-1 rounded-lg bg-amber-950/70 hover:bg-amber-900 text-amber-200 font-bold border border-amber-500/40">🧹 مسح الصور فقط</button>
+            <button id="btn-clear-all-scenes" type="button" title="مسح كل المشاهد للبدء من الصفر" class="px-2.5 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 font-bold border border-rose-500/40">🗑️ مسح الكل</button>
+            <span id="scenes-count-badge" class="font-mono text-amber-300 font-bold mr-1">0 مشهد</span>
           </div>
         </div>
 
@@ -763,8 +765,8 @@
     "gemini-2.5-flash": "gemini-3.5-flash-lite",
     "gemini-2.5-pro": "gemini-3.8-flash",
     "gemini-4-carbon": "gemini-4-argon",
-    "gemini-3.1-flash-tts-preview": "gemini-3.8-flash-lite-tts",
-    "gemini-2.5-pro-preview-tts": "gemini-3.8-flash-tts"
+    lastCreatedVoiceId: "", logEvents: [], logApiReqs: 0, logErrors: 0, logCollapsed: false,
+    confirmClearScenesAt: 0
   };
 
   const TEXT_FALLBACK_CHAIN = ["gemini-4-hydrogen", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-neon"];
@@ -1244,7 +1246,7 @@
       const ex = state.scenes[i], s = +(i * wd).toFixed(2), e = +Math.min(p.dur, (i + 1) * wd).toFixed(2);
       const m = segs.filter((sg) => sg.endSec > s && sg.startSec < e), cap = ex?.captionAr || m.map((x) => x.text).join(" ").slice(0, 90) || `المشهد ${i + 1}`;
       const spk = ex?.speaker || m[0]?.speaker || spkName(i % 2 ? 2 : 1);
-      return { id: ex?.id || `sc_${i + 1}_${Date.now()}`, startSec: s, endSec: e, speaker: spk, captionAr: cap, visualCue: ex?.visualCue || "", flowPrompt: ex?.flowPrompt || `${cast}. Scene ${i + 1}: ${cap}. Stylized 3D comic, no text.`, cameraMotion: ex?.cameraMotion || motions[i % 4], imageDataUrl: ex?.imageDataUrl || makePlaceholder(i + 1, cap, spk), interactionId: ex?.interactionId || "" };
+      return { id: ex?.id || `sc_${i + 1}_${Date.now()}`, startSec: s, endSec: e, speaker: spk, captionAr: cap, visualCue: ex?.visualCue || "", flowPrompt: ex?.flowPrompt || `${cast}. Scene ${i + 1}: ${cap}. Stylized 3D comic, no text.`, cameraMotion: ex?.cameraMotion || motions[i % 4], imageDataUrl: ex?.imageDataUrl || makePlaceholder(i + 1, cap, spk), imageFileName: ex?.imageFileName || "", interactionId: ex?.interactionId || "" };
     });
     renderGrid(); refreshFlowBox(); renderThumbs(); drawCinema(0); updateDynUI(); scheduleSave();
     if (!silent) { const msg = `📐 تم توزيع ${n} صورة على ${fmtTime(p.dur)} (${wd.toFixed(1)}ث/صورة)`; addLog(msg, "ok"); toast(msg, "ok"); }
@@ -1284,7 +1286,7 @@
         const arr = Array.isArray(parsed?.scenes) ? parsed.scenes : [];
         arr.forEach((sc, i) => {
           const fb = sl[i] || sl[0], prev = state.scenes[out.length]?.imageDataUrl;
-          out.push({ id: `sc_${out.length + 1}`, startSec: Number(sc.startSec ?? fb.startSec), endSec: Number(sc.endSec ?? fb.endSec), speaker: sc.speaker || fb.speaker, captionAr: sc.captionAr || fb.spokenText.slice(0, 80), visualCue: sc.visualCue || "", flowPrompt: sc.flowPrompt || `${cast}. ${sc.visualCue || ""}`, cameraMotion: sc.cameraMotion || motions[out.length % 4], imageDataUrl: prev || makePlaceholder(out.length + 1, sc.captionAr || "", sc.speaker || ""), interactionId: "" });
+          out.push({ id: `sc_${out.length + 1}`, startSec: Number(sc.startSec ?? fb.startSec), endSec: Number(sc.endSec ?? fb.endSec), speaker: sc.speaker || fb.speaker, captionAr: sc.captionAr || fb.spokenText.slice(0, 80), visualCue: sc.visualCue || "", flowPrompt: sc.flowPrompt || `${cast}. ${sc.visualCue || ""}`, cameraMotion: sc.cameraMotion || motions[out.length % 4], imageDataUrl: prev || makePlaceholder(out.length + 1, sc.captionAr || "", sc.speaker || ""), imageFileName: state.scenes[out.length]?.imageFileName || "", interactionId: "" });
         });
         state.scenes = [...out];
         setLogOp(`إخراج ${r.modelUsed}`, out.length, wins.length, true);
@@ -1333,11 +1335,17 @@
         <div class="flex items-center justify-between gap-1">
           <span class="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-200 font-mono font-black">#${String(i + 1).padStart(2, "0")}</span>
           <span class="font-mono text-[10px] text-sky-300" dir="ltr">${fmtTime(sc.startSec)} → ${fmtTime(sc.endSec)}</span>
-          <button type="button" data-sc-del="${i}" class="px-1.5 py-0.5 rounded bg-rose-950/70 text-rose-200 hover:bg-rose-900">✕</button>
+          <div class="flex items-center gap-0.5">
+            <button type="button" data-sc-mv="${i}:-1" title="نقل الصورة للمشهد السابق" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 disabled:opacity-30" ${i === 0 ? "disabled" : ""}>➡️</button>
+            <button type="button" data-sc-mv="${i}:1" title="نقل الصورة للمشهد التالي" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 disabled:opacity-30" ${i === state.scenes.length - 1 ? "disabled" : ""}>⬅️</button>
+            <button type="button" data-sc-clr="${i}" title="مسح صورة هذا المشهد فقط" class="px-1.5 py-0.5 rounded bg-amber-950/70 hover:bg-amber-900 text-amber-200">🧹</button>
+            <button type="button" data-sc-del="${i}" title="حذف المشهد" class="px-1.5 py-0.5 rounded bg-rose-950/70 text-rose-200 hover:bg-rose-900">✕</button>
+          </div>
         </div>
         <div class="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-800 aspect-video cursor-pointer" data-sc-prev="${i}">
           <img src="${sc.imageDataUrl}" alt="Scene ${i + 1}" class="w-full h-full object-cover" />
           <span class="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded bg-slate-950/80 text-[10px] text-emerald-300 font-bold">${esc(sc.speaker)}</span>
+          ${sc.imageFileName ? `<span dir="ltr" title="${esc(sc.imageFileName)}" class="absolute top-1.5 left-1.5 max-w-[75%] truncate px-1.5 py-0.5 rounded bg-slate-950/85 border border-slate-700/80 text-[9px] font-mono text-amber-200">${esc(sc.imageFileName)}</span>` : ""}
         </div>
         <input data-sc-f="captionAr" data-sc-i="${i}" type="text" value="${esc(sc.captionAr)}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] text-amber-100 font-bold" />
         <textarea data-sc-f="flowPrompt" data-sc-i="${i}" rows="2" dir="ltr" class="w-full rounded-lg bg-slate-900 border border-slate-700 p-1.5 font-mono text-[10px] text-slate-300 cscroll">${esc(sc.flowPrompt)}</textarea>
@@ -1349,8 +1357,125 @@
     grid.querySelectorAll("[data-sc-f]").forEach((el) => { el.oninput = () => { const sc = state.scenes[Number(el.dataset.scI)]; if (sc) sc[el.dataset.scF] = el.value; refreshFlowBox(); scheduleSave(); }; });
     grid.querySelectorAll("[data-sc-prev]").forEach((el) => { el.onclick = () => { const sc = state.scenes[Number(el.dataset.scPrev)]; if (sc) { state.cinemaVirtualTime = sc.startSec + 0.05; if (state.audioBlob) $("main-audio-player").currentTime = sc.startSec; drawCinema(state.cinemaVirtualTime); } }; });
     grid.querySelectorAll("[data-sc-gen]").forEach((b) => { b.onclick = () => genSceneImg(Number(b.dataset.scGen)); });
+    grid.querySelectorAll("[data-sc-mv]").forEach((b) => {
+      b.onclick = () => {
+        const [iStr, dStr] = b.dataset.scMv.split(":"), i = Number(iStr), j = i + Number(dStr);
+        if (!state.scenes[i] || !state.scenes[j]) return;
+        const tmpUrl = state.scenes[i].imageDataUrl, tmpName = state.scenes[i].imageFileName || "";
+        state.scenes[i].imageDataUrl = state.scenes[j].imageDataUrl; state.scenes[i].imageFileName = state.scenes[j].imageFileName || "";
+        state.scenes[j].imageDataUrl = tmpUrl; state.scenes[j].imageFileName = tmpName;
+        state.cinemaImgCache.delete(state.scenes[i].id); state.cinemaImgCache.delete(state.scenes[j].id);
+        renderGrid(); renderThumbs(); drawCinema(state.cinemaVirtualTime); scheduleSave();
+      };
+    });
+    grid.querySelectorAll("[data-sc-clr]").forEach((b) => {
+      b.onclick = () => {
+        const i = Number(b.dataset.scClr), sc = state.scenes[i]; if (!sc) return;
+        sc.imageDataUrl = makePlaceholder(i + 1, sc.captionAr, sc.speaker); sc.imageFileName = "";
+        state.cinemaImgCache.delete(sc.id); renderGrid(); renderThumbs(); drawCinema(state.cinemaVirtualTime); scheduleSave();
+      };
+    });
     grid.querySelectorAll("[data-sc-del]").forEach((b) => { b.onclick = () => { state.scenes.splice(Number(b.dataset.scDel), 1); renderGrid(); refreshFlowBox(); scheduleSave(); }; });
-    grid.querySelectorAll("[data-sc-up]").forEach((inp) => { inp.onchange = async (e) => { const f = e.target.files?.[0]; if (!f) return; const sc = state.scenes[Number(inp.dataset.scUp)]; if (sc) { sc.imageDataUrl = await fileUrl(f); state.cinemaImgCache.delete(sc.id); renderGrid(); drawCinema(sc.startSec + 0.05); renderThumbs(); scheduleSave(); } e.target.value = ""; }; });
+    grid.querySelectorAll("[data-sc-up]").forEach((inp) => { inp.onchange = async (e) => { const f = e.target.files?.[0]; if (!f) return; const sc = state.scenes[Number(inp.dataset.scUp)]; if (sc) { sc.imageDataUrl = await fileUrl(f); sc.imageFileName = f.name; state.cinemaImgCache.delete(sc.id); renderGrid(); drawCinema(sc.startSec + 0.05); renderThumbs(); scheduleSave(); } e.target.value = ""; }; });
+  }
+
+  function clearImportedImagesOnly() {
+    if (!state.scenes.length) return toast("لا توجد مشاهد لمسح صورها.", "warn");
+    state.scenes.forEach((sc, i) => {
+      sc.imageDataUrl = makePlaceholder(i + 1, sc.captionAr, sc.speaker);
+      sc.imageFileName = "";
+    });
+    state.cinemaImgCache.clear();
+    renderGrid(); renderThumbs(); drawCinema(0); scheduleSave();
+    addLog(`🧹 تم مسح كل الصور المستوردة (${state.scenes.length} مشهد) مع الاحتفاظ بالوصف والتوقيت.`, "ok");
+    toast("🧹 تم مسح الصور المستوردة فقط! يمكنك الآن إعادة السحب بترتيب جديد.", "ok");
+  }
+
+  function reverseSceneImagesOnly() {
+    if (state.scenes.length < 2) return toast("يجب وجود مشهدين على الأقل لعكس الصور.", "warn");
+    const imgs = state.scenes.map((sc) => ({ url: sc.imageDataUrl, name: sc.imageFileName || "" })).reverse();
+    state.scenes.forEach((sc, i) => {
+      sc.imageDataUrl = imgs[i].url;
+      sc.imageFileName = imgs[i].name;
+      state.cinemaImgCache.delete(sc.id);
+    });
+    renderGrid(); renderThumbs(); drawCinema(0); scheduleSave();
+    addLog(`🔀 تم عكس ترتيب الصور (${state.scenes.length} صورة) مع إبقاء الوصف ثابتاً.`, "ok");
+    toast("🔀 تم عكس ترتيب الصور بنجاح!", "ok");
+  }
+
+  const fileUrl = (f) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+  function extractExplicitSceneNum(name) {
+    const s = String(name || "");
+    const m1 = s.match(/(?:scene|sc|panel|frame|shot|slide|prompt|img|image)[_\-\s#]*0*(\d{1,4})(?!\d)/i);
+    if (m1) return parseInt(m1[1], 10);
+    if (!/^(?:19|20)\d{2}[-_]\d{2}/.test(s)) {
+      const mL = s.match(/^0*(\d{1,4})(?:[_\-\s.]|$)/);
+      if (mL) return parseInt(mL[1], 10);
+    }
+    const m2 = s.match(/\((\d{1,4})\)\.[^.]+$/);
+    if (m2) return parseInt(m2[1], 10);
+    if (!/\d{2}[-_]\d{2}[-_]\d{2}\.[^.]+$/.test(s)) {
+      const m3 = s.match(/[_\-\s#]0*(\d{1,4})\.[^.]+$/);
+      if (m3) { const n = parseInt(m3[1], 10); if (n < 1900 || n > 2100) return n; }
+    }
+    return null;
+  }
+
+  function naturalNameCmp(a, b) {
+    return String(a || "").localeCompare(String(b || ""), undefined, { numeric: true, sensitivity: "base" });
+  }
+
+  function applyImportedImagesToScenes(items, sortModeUsed) {
+    const motions = ["zoom_in", "pan_left", "zoom_out", "pan_right"], cast = getVal("opt-cast").trim();
+    const ensureSceneCount = (needed) => {
+      while (state.scenes.length < needed) {
+        const i = state.scenes.length;
+        state.scenes.push({ id: `sc_${i + 1}_${Date.now()}`, startSec: 0, endSec: 5, speaker: spkName(i % 2 ? 2 : 1), captionAr: `المشهد ${i + 1}`, visualCue: "", flowPrompt: `${cast}. Scene ${i + 1}`, cameraMotion: motions[i % 4], imageDataUrl: "", imageFileName: "", interactionId: "" });
+      }
+    };
+
+    // If smart mode detected explicit 1-based unique scene numbers (e.g. scene_01.png .. scene_20.png),
+    // map each image directly to its exact scene number so a missing scene never shifts all following scenes!
+    const validNums = items.map((it) => it.sceneNumber).filter((n) => Number.isInteger(n) && n >= 1 && n <= 400);
+    const uniqueNums = new Set(validNums);
+    const useExactSceneNum = sortModeUsed === "smart_scene_number" && uniqueNums.size === validNums.length && validNums.length >= Math.ceil(items.length * 0.5);
+
+    if (useExactSceneNum) {
+      const maxNum = Math.max(items.length, ...validNums);
+      ensureSceneCount(maxNum);
+      const usedSlots = new Set();
+      const leftovers = [];
+      items.forEach((img) => {
+        if (Number.isInteger(img.sceneNumber) && img.sceneNumber >= 1 && img.sceneNumber <= maxNum && !usedSlots.has(img.sceneNumber - 1)) {
+          const idx = img.sceneNumber - 1;
+          state.scenes[idx].imageDataUrl = img.dataUrl;
+          state.scenes[idx].imageFileName = img.name || "";
+          state.cinemaImgCache.delete(state.scenes[idx].id);
+          usedSlots.add(idx);
+        } else {
+          leftovers.push(img);
+        }
+      });
+      let cursor = 0;
+      leftovers.forEach((img) => {
+        while (usedSlots.has(cursor)) cursor++;
+        ensureSceneCount(cursor + 1);
+        state.scenes[cursor].imageDataUrl = img.dataUrl;
+        state.scenes[cursor].imageFileName = img.name || "";
+        state.cinemaImgCache.delete(state.scenes[cursor].id);
+        usedSlots.add(cursor);
+      });
+      return "تطابق مباشر برقم المشهد (Exact Scene #)";
+    }
+
+    ensureSceneCount(items.length);
+    items.forEach((img, i) => {
+      state.scenes[i].imageDataUrl = img.dataUrl;
+      state.scenes[i].imageFileName = img.name || "";
+      state.cinemaImgCache.delete(state.scenes[i].id);
+    });
+    return `توزيع متسلسل (${sortModeUsed})`;
   }
 
   const fileUrl = (f) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
@@ -1382,20 +1507,24 @@
   async function pullAllDriveImages() {
     if (!state.driveConnected) return toast("فعّل اتصال Drive بالـ PIN من زر «☁️ Drive والفولدرات» أولاً!", "warn");
     state.drivePullCancelled = false;
+    const sortBy = getVal("opt-drive-sort", "smart");
     $("drive-pull-progress-box")?.classList.remove("hidden");
     if ($("drive-pull-bar")) $("drive-pull-bar").style.width = "5%";
     setTxt("drive-pull-status-text", "☁️ جاري حصر كل الصور في الفولدر...");
-    setLogOp("سحب صور Drive", 0, 1, true); addLog(`☁️ بدء السحب غير المحدود من Drive (${state.flowMode})...`, "info");
+    setLogOp("سحب صور Drive", 0, 1, true); addLog(`☁️ بدء السحب غير المحدود من Drive (وضع: ${state.flowMode} | ترتيب: ${sortBy})...`, "info");
     try {
-      const lr = await callGas("listFlowImages"), tot = Number(lr.totalFound || 0);
+      const lr = await callGas("listFlowImages", { sortBy }), tot = Number(lr.totalFound || 0);
       if (!tot) { $("drive-pull-progress-box")?.classList.add("hidden"); setLogOp("الحالة: جاهز", null, null, false); return toast(`الفولدر «${lr.folderName}» فارغ من الصور.`, "warn"); }
-      addLog(`📂 تم العثور على ${tot} صورة في «${lr.folderName}» — سحب على دفعات آمنة (5 صور / 10MB)...`, "info");
+      const sortUsed = lr.sortUsed || sortBy;
+      const previewNames = (lr.files || []).slice(0, 5).map((f, i) => `#${i + 1}:${f.name}`).join(" | ");
+      addLog(`📂 تم العثور على ${tot} صورة في «${lr.folderName}» [الترتيب المستخدم: ${sortUsed}]`, "info");
+      if (previewNames) addLog(`🔎 أول الملفات: ${previewNames}`, "info");
       const fetched = []; let off = 0;
       while (off < tot && !state.drivePullCancelled) {
         if ($("drive-pull-bar")) $("drive-pull-bar").style.width = `${Math.min(99, Math.round((off / tot) * 100))}%`;
         setTxt("drive-pull-status-text", `☁️ سحب الصور ${off + 1} → ${Math.min(tot, off + 5)} من ${tot}...`);
         setLogOp("سحب صور Drive", off, tot, true);
-        const r = await callGas("fetchFlowImages", { offset: off, maxImages: 5, maxBatchBytes: 10 * 1024 * 1024 });
+        const r = await callGas("fetchFlowImages", { offset: off, maxImages: 5, maxBatchBytes: 10 * 1024 * 1024, sortBy });
         const b = Array.isArray(r.images) ? r.images : [];
         if (r.skippedCount) addLog(`⚠️ تخطي ${r.skippedCount} ملف غير صالح.`, "warn");
         fetched.push(...b);
@@ -1406,18 +1535,13 @@
       }
       if ($("drive-pull-bar")) $("drive-pull-bar").style.width = "100%";
       if (!fetched.length) { $("drive-pull-progress-box")?.classList.add("hidden"); setLogOp("الحالة: جاهز", null, null, false); return; }
-      const motions = ["zoom_in", "pan_left", "zoom_out", "pan_right"], cast = getVal("opt-cast").trim();
-      while (state.scenes.length < fetched.length) {
-        const i = state.scenes.length;
-        state.scenes.push({ id: `sc_${i + 1}_${Date.now()}`, startSec: 0, endSec: 5, speaker: spkName(i % 2 ? 2 : 1), captionAr: `المشهد ${i + 1}`, visualCue: "", flowPrompt: `${cast}. Scene ${i + 1}`, cameraMotion: motions[i % 4], imageDataUrl: "", interactionId: "" });
-      }
-      fetched.forEach((img, i) => { state.scenes[i].imageDataUrl = img.dataUrl; state.cinemaImgCache.delete(state.scenes[i].id); });
+      const mapLabel = applyImportedImagesToScenes(fetched, sortUsed);
       distributeOnAudio({ silent: true, preserveAll: true });
       setLogOp("الحالة: جاهز", fetched.length, tot, false);
-      setTxt("drive-pull-status-text", `✅ تم سحب وربط ${fetched.length}/${tot} صورة وتوزيعها على الأوديو!`);
-      setTimeout(() => $("drive-pull-progress-box")?.classList.add("hidden"), 3200);
-      addLog(`✅ اكتمل سحب ${fetched.length}/${tot} صورة من «${lr.folderName}» وتوزيعها على الأوديو!`, "ok");
-      toast(`✅ تم سحب ${fetched.length} صورة من Drive!`, "ok");
+      setTxt("drive-pull-status-text", `✅ تم سحب وربط ${fetched.length}/${tot} صورة (${mapLabel})!`);
+      setTimeout(() => $("drive-pull-progress-box")?.classList.add("hidden"), 3500);
+      addLog(`✅ اكتمل سحب ${fetched.length}/${tot} صورة — ${mapLabel}`, "ok");
+      toast(`✅ تم سحب ${fetched.length} صورة (${mapLabel})!`, "ok");
     } catch (err) {
       $("drive-pull-progress-box")?.classList.add("hidden"); setLogOp("فشل سحب Drive", null, null, false);
       addLog(`❌ Drive: ${err.message}`, "err"); toast(`❌ ${err.message}`, "err");
@@ -1972,13 +2096,54 @@
     on("btn-export-flow-pack", "click", exportFlowPack);
     on("btn-fetch-drive-flow-images", "click", pullAllDriveImages);
     on("btn-flow-pull-drive-win3", "click", pullAllDriveImages);
+    on("btn-reverse-images", "click", reverseSceneImagesOnly);
+    on("btn-clear-images-only", "click", clearImportedImagesOnly);
+    on("btn-clear-all-scenes", "click", () => {
+      if (!state.scenes.length) return toast("لا توجد مشاهد لمسحها.", "warn");
+      const now = Date.now();
+      if (now - state.confirmClearScenesAt > 4000) {
+        state.confirmClearScenesAt = now;
+        setTxt("btn-clear-all-scenes", "⚠️ اضغط تاني لتأكيد المسح");
+        setTimeout(() => setTxt("btn-clear-all-scenes", "🗑️ مسح الكل"), 4000);
+        return;
+      }
+      state.confirmClearScenesAt = 0;
+      setTxt("btn-clear-all-scenes", "🗑️ مسح الكل");
+      state.scenes = []; state.cinemaImgCache.clear();
+      renderGrid(); refreshFlowBox(); renderThumbs(); drawCinema(0); updateDynUI(); scheduleSave();
+      addLog("🗑️ تم مسح كل المشاهد والصور بالكامل.", "warn");
+      toast("🗑️ تم مسح كل المشاهد!", "info");
+    });
     on("btn-cancel-drive-pull", "click", () => { state.drivePullCancelled = true; addLog("⏹️ إيقاف سحب Drive...", "warn"); });
     on("input-bulk-flow-images", "change", async (e) => {
       const fs = [...(e.target.files || [])]; if (!fs.length) return;
-      fs.sort((a, b) => fileSceneIdx(a.name, 9999) - fileSceneIdx(b.name, 9999));
-      while (state.scenes.length < fs.length) { const n = state.scenes.length + 1; state.scenes.push({ id: `sc_${n}_${Date.now()}`, startSec: 0, endSec: 5, speaker: spkName(n % 2 ? 1 : 2), captionAr: `المشهد ${n}`, visualCue: "", flowPrompt: "", cameraMotion: "zoom_in", imageDataUrl: "", interactionId: "" }); }
-      for (let i = 0; i < fs.length; i++) { state.scenes[i].imageDataUrl = await fileUrl(fs[i]); state.cinemaImgCache.delete(state.scenes[i].id); }
-      distributeOnAudio({ silent: true, preserveAll: true }); addLog(`📁 استيراد وتوزيع ${fs.length} صورة محلية.`, "ok"); toast(`✅ تم استيراد ${fs.length} صورة!`, "ok"); e.target.value = "";
+      const sortBy = getVal("opt-drive-sort", "smart");
+      const parenBases = new Set();
+      fs.forEach((f) => { const mp = f.name.match(/^(.*?)\s*\((\d{1,4})\)(\.[^.]+)$/); if (mp) parenBases.add((mp[1].trim() + mp[3]).toLowerCase()); });
+      const items = fs.map((f) => {
+        let sn = extractExplicitSceneNum(f.name);
+        if (sn === null && parenBases.has(f.name.toLowerCase())) sn = 0;
+        return { file: f, name: f.name, sceneNumber: sn, modified: f.lastModified || 0 };
+      });
+      const explicitCnt = items.filter((x) => x.sceneNumber !== null).length;
+      let sortUsed = sortBy;
+      if (sortBy === "created_asc") items.sort((a, b) => (a.modified - b.modified) || naturalNameCmp(a.name, b.name));
+      else if (sortBy === "created_desc") items.sort((a, b) => (b.modified - a.modified) || naturalNameCmp(b.name, a.name));
+      else if (sortBy === "name_asc") items.sort((a, b) => naturalNameCmp(a.name, b.name));
+      else if (sortBy === "name_desc") items.sort((a, b) => naturalNameCmp(b.name, a.name));
+      else if (explicitCnt >= Math.ceil(items.length * 0.5)) {
+        sortUsed = "smart_scene_number";
+        items.sort((a, b) => ((a.sceneNumber ?? 999999) - (b.sceneNumber ?? 999999)) || (a.modified - b.modified) || naturalNameCmp(a.name, b.name));
+      } else {
+        sortUsed = "smart_created_asc";
+        items.sort((a, b) => (a.modified - b.modified) || naturalNameCmp(a.name, b.name));
+      }
+      const loaded = [];
+      for (const it of items) loaded.push({ name: it.name, sceneNumber: it.sceneNumber, dataUrl: await fileUrl(it.file) });
+      const mapLabel = applyImportedImagesToScenes(loaded, sortUsed);
+      distributeOnAudio({ silent: true, preserveAll: true });
+      addLog(`📁 استيراد ${loaded.length} صورة محلية (${mapLabel}) — أولها: ${loaded.slice(0, 3).map((x) => x.name).join(" | ")}`, "ok");
+      toast(`✅ تم استيراد ${loaded.length} صورة (${mapLabel})!`, "ok"); e.target.value = "";
     });
 
     on("opt-aspect-ratio", "change", () => { drawCinema(state.cinemaVirtualTime); refreshFlowBox(); updateDynUI(); });
