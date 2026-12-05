@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070b14" />
-  <title>استوديو Safe Space الكوميك الساخر — 2026 v2.5</title>
+  <title>استوديو Safe Space الكوميك الساخر — 2026 v2.6</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -30,9 +30,9 @@
         <div>
           <h1 class="text-sm sm:text-base font-black text-white flex flex-wrap items-center gap-2">
             <span>استوديو Safe Space الكوميك الساخر</span>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">v2.5 • Dec 2026 Verified</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">v2.6 • AI Vision Match</span>
           </h1>
-          <p class="text-[11px] text-slate-400">رحمن | معمارية موناد — Hydrogen 4 (Medium) + Argon 39.948 + سحب Drive غير محدود + TTS 3.8 + Antigravity</p>
+          <p class="text-[11px] text-slate-400">رحمن | معمارية موناد — Hydrogen 4 + Argon 39.948 + مطابقة بصرية ذكية (AI Vision) + سحب Drive غير محدود + TTS 3.8</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
@@ -383,6 +383,7 @@
             </select>
             <button id="btn-quick-pick-folder" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold border border-sky-500/40">📂 اختيار فولدر Drive</button>
             <button id="btn-fetch-drive-flow-images" type="button" class="px-3.5 py-2 rounded-xl bg-gradient-to-l from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black shadow">☁️ سحب كل صور Drive</button>
+            <button id="btn-ai-vision-match" type="button" title="تحليل محتوى كل صورة بالذكاء الاصطناعي ومطابقتها تلقائياً مع أدق مشهد ووصف" class="px-3.5 py-2 rounded-xl bg-gradient-to-l from-fuchsia-600 via-purple-600 to-indigo-600 hover:from-fuchsia-500 hover:to-indigo-500 text-white font-black shadow">🧠 مطابقة بصرية ذكية (AI)</button>
             <button id="btn-export-flow-pack" type="button" class="px-3 py-2 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-bold">📦 تصدير لـ Flow</button>
             <button id="btn-gen-all-images" type="button" class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold">🎨 توليد AI</button>
             <label class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-200 font-bold border border-amber-500/35 cursor-pointer">
@@ -393,7 +394,13 @@
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/75 border border-slate-800 px-3 py-2 text-[11px]">
-          <span>📂 الفولدر النشط للسحب: <strong id="storyboard-folder-badge" class="text-emerald-300 font-mono">تلقائي (Flow_Inbox)</strong></span>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span>📂 الفولدر النشط للسحب: <strong id="storyboard-folder-badge" class="text-emerald-300 font-mono">تلقائي (Flow_Inbox)</strong></span>
+            <label class="flex items-center gap-1.5 text-fuchsia-300 font-bold cursor-pointer" title="تشغيل المطابقة البصرية بالذكاء الاصطناعي تلقائياً بعد سحب الصور من Drive أو استيرادها محلياً">
+              <input id="chk-auto-vision-match" type="checkbox" class="accent-fuchsia-500" />
+              <span>⚡ مطابقة بصرية تلقائية بعد السحب</span>
+            </label>
+          </div>
           <div class="flex flex-wrap items-center gap-1.5">
             <select id="opt-drive-sort" title="طريقة ترتيب الصور عند السحب أو الاستيراد" class="rounded-lg bg-slate-900 border border-sky-500/40 px-2 py-1 text-[11px] text-sky-200 font-bold">
               <option value="smart" selected>🎯 ترتيب ذكي (رقم المشهد / وقت التوليد)</option>
@@ -402,6 +409,7 @@
               <option value="name_asc">🔤 الاسم والرقم: 1 → 99</option>
               <option value="name_desc">🔤 الاسم والرقم: 99 → 1</option>
             </select>
+            <button id="btn-undo-image-order" type="button" title="التراجع عن آخر ترتيب أو مطابقة للصور" class="hidden px-2.5 py-1 rounded-lg bg-indigo-950/80 hover:bg-indigo-900 text-indigo-200 font-bold border border-indigo-400/50">↩️ تراجع</button>
             <button id="btn-reverse-images" type="button" title="عكس ترتيب الصور فقط مع إبقاء الوصف ثابتاً" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-200 font-bold border border-amber-500/35">🔀 عكس الصور</button>
             <button id="btn-clear-images-only" type="button" title="مسح الصور المستوردة فقط والاحتفاظ بالوصف والبرومبتات لإعادة الاستيراد" class="px-2.5 py-1 rounded-lg bg-amber-950/70 hover:bg-amber-900 text-amber-200 font-bold border border-amber-500/40">🧹 مسح الصور فقط</button>
             <button id="btn-clear-all-scenes" type="button" title="مسح كل المشاهد للبدء من الصفر" class="px-2.5 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 font-bold border border-rose-500/40">🗑️ مسح الكل</button>
@@ -819,7 +827,7 @@
     cinemaImgCache: new Map(), exportCancelled: false, autosaveTimer: null,
     agentEnvId: null, agentActiveId: null, agentSessionKey: null, agentLastOutput: "",
     lastCreatedVoiceId: "", logEvents: [], logApiReqs: 0, logErrors: 0, logCollapsed: false,
-    confirmClearScenesAt: 0
+    confirmClearScenesAt: 0, lastImageOrderBackup: null, dragSourceIdx: -1
   };
 
   // Null-safe DOM helpers (prevents any null TypeError)
@@ -1066,6 +1074,81 @@
     throw lastErr || new Error("ALL_LLM_MODELS_FAILED");
   }
 
+  // Multimodal Vision + Structured JSON Caller (CORS-safe generateContent + Interactions fallback)
+  async function callVisionLlm({ parts, jsonSchema, thinkingLevel = "LOW" }) {
+    const base = normModel(getVal("opt-llm-model", "gemini-4-hydrogen"));
+    const cands = [...new Set([base, ...TEXT_FALLBACK_CHAIN])];
+    let lastErr = null;
+
+    for (let mi = 0; mi < cands.length; mi++) {
+      const m = cands[mi], lvl = safeThink(m, thinkingLevel);
+      let tries = Math.max(1, state.keys.length), retries5xx = 1;
+      while (tries > 0) {
+        const key = await acquireKey();
+        if (!key) { lastErr = new Error("NO_ACTIVE_KEY"); break; }
+
+        const gcCfg = {
+          thinkingConfig: { thinkingLevel: lvl },
+          responseMimeType: "application/json",
+          responseJsonSchema: jsonSchema
+        };
+        addLog(`👁️ Vision Match [${m} | thinking=${lvl}]...`, "info");
+        let { res, data } = await gFetch(
+          `${BASE_V1BETA}/models/${encodeURIComponent(m)}:generateContent`,
+          { method: "POST", body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: gcCfg }) },
+          key
+        );
+
+        // Fallback to Interactions API if generateContent returns 400/404
+        if (res.status === 400 || res.status === 404) {
+          addLog(`🔄 تجربة Interactions API للرؤية (${m})...`, "warn");
+          const intInput = parts.map((p) => p.inlineData
+            ? { type: "image", data: p.inlineData.data, mime_type: p.inlineData.mimeType }
+            : { type: "text", text: p.text });
+          const r2 = await gFetch(INTERACTIONS_URL, {
+            method: "POST",
+            body: JSON.stringify({
+              model: m,
+              input: intInput,
+              generation_config: { thinking_level: lvl.toLowerCase() },
+              response_format: { type: "text", mime_type: "application/json", schema: jsonSchema }
+            })
+          }, key);
+          if (r2.res.ok) {
+            const t = getIntText(r2.data);
+            if (t) return { text: t, modelUsed: m };
+          }
+          res = r2.res; data = r2.data;
+        }
+
+        if ([500, 503, 504].includes(res.status)) {
+          lastErr = new Error(`HTTP ${res.status}: ${data?.error?.message || "Server busy"}`);
+          if (retries5xx-- > 0) { await sleep(2000); continue; }
+          break;
+        }
+        if (res.status === 429) {
+          mark429(key, data?.error?.message || `429 on ${m}`);
+          lastErr = new Error(`HTTP 429: ${data?.error?.message || "Quota exceeded"}`);
+          tries--;
+          if (tries === 0 && mi < cands.length - 1) {
+            state.keys.forEach((k) => { const st = state.keyStats.get(k); if (st) st.cooldownUntil = 0; });
+            addLog(`🔄 تحويل تلقائي للرؤية إلى ${cands[mi + 1]}`, "warn");
+          }
+          continue;
+        }
+        if (!res.ok) {
+          lastErr = new Error(`HTTP ${res.status}: ${data?.error?.message || JSON.stringify(data).slice(0, 200)}`);
+          addLog(`❌ Vision ${m}: ${lastErr.message}`, "err");
+          break;
+        }
+        const txt = getGcText(data);
+        if (!txt) { lastErr = new Error(`رد فارغ من ${m}`); break; }
+        return { text: txt, modelUsed: m };
+      }
+    }
+    throw lastErr || new Error("ALL_VISION_MODELS_FAILED");
+  }
+
   async function callInteractions(payload, { retryOn429 = true, allowFallback = true, fixedKey = null } = {}) {
     const base = payload.model ? normModel(payload.model) : null;
     const cands = (allowFallback && base && TTS_FALLBACK_CHAIN.includes(base)) ? [...new Set([base, ...TTS_FALLBACK_CHAIN])] : [base];
@@ -1245,6 +1328,299 @@
     return c.toDataURL("image/png");
   }
 
+  function isRealSceneImage(sc) {
+    if (!sc || !sc.imageDataUrl) return false;
+    if (sc.isPlaceholder === true) return false;
+    if (sc.isPlaceholder === false) return true;
+    // Heuristic for legacy saved scenes without isPlaceholder flag:
+    return Boolean(sc.imageFileName) || sc.imageDataUrl.length > 26000;
+  }
+
+  function backupImageOrder() {
+    state.lastImageOrderBackup = state.scenes.map((sc) => ({
+      imageDataUrl: sc.imageDataUrl,
+      imageFileName: sc.imageFileName || "",
+      isPlaceholder: Boolean(sc.isPlaceholder),
+      matchScore: sc.matchScore ?? null,
+      matchReason: sc.matchReason || "",
+      visualSummary: sc.visualSummary || ""
+    }));
+    $("btn-undo-image-order")?.classList.remove("hidden");
+  }
+
+  function undoImageOrder() {
+    if (!state.lastImageOrderBackup || !state.scenes.length) return toast("لا يوجد ترتيب سابق للتراجع إليه.", "warn");
+    state.scenes.forEach((sc, i) => {
+      const b = state.lastImageOrderBackup[i];
+      if (!b) return;
+      sc.imageDataUrl = b.imageDataUrl;
+      sc.imageFileName = b.imageFileName;
+      sc.isPlaceholder = b.isPlaceholder;
+      sc.matchScore = b.matchScore;
+      sc.matchReason = b.matchReason;
+      sc.visualSummary = b.visualSummary;
+      state.cinemaImgCache.delete(sc.id);
+    });
+    state.lastImageOrderBackup = null;
+    $("btn-undo-image-order")?.classList.add("hidden");
+    renderGrid(); renderThumbs(); drawCinema(0); scheduleSave();
+    addLog("↩️ تم التراجع واستعادة ترتيب الصور السابق.", "info");
+    toast("↩️ تم التراجع عن آخر ترتيب للصور!", "info");
+  }
+
+  // Compact 320x180 JPEG thumbnail (<=384px = only 258 tokens per image in Gemini Vision!)
+  function makeVisionThumb(dataUrl, labelNum) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const w = 320, h = 180;
+        const c = document.createElement("canvas"); c.width = w; c.height = h;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, h);
+        const ir = img.naturalWidth / Math.max(1, img.naturalHeight), cr = w / h;
+        let dw = w, dh = h;
+        if (ir > cr) { dw = w; dh = w / ir; } else { dh = h; dw = h * ir; }
+        ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+        // Stamp crisp image index badge in top-left corner so vision model never confuses image IDs
+        ctx.fillStyle = "rgba(0,0,0,0.78)"; ctx.fillRect(4, 4, 62, 24);
+        ctx.fillStyle = "#fde047"; ctx.font = "bold 14px monospace"; ctx.textAlign = "left";
+        ctx.fillText(`IMG_${labelNum}`, 9, 21);
+        const out = c.toDataURL("image/jpeg", 0.65);
+        resolve(out.slice(out.indexOf("base64,") + 7));
+      };
+      img.onerror = () => resolve("");
+      img.src = dataUrl;
+    });
+  }
+
+  // Exact Global Maximum-Weight Assignment (Hungarian / Kuhn-Munkres) for M images x N scenes
+  function solveHungarianMax(scoreMatrix, rows, cols) {
+    const n = Math.max(rows, cols);
+    if (!n) return [];
+    const INF = 1e9;
+    const u = new Float64Array(n + 1), v = new Float64Array(n + 1);
+    const p = new Int32Array(n + 1), way = new Int32Array(n + 1);
+    for (let i = 1; i <= n; i++) {
+      p[0] = i;
+      let j0 = 0;
+      const minv = new Float64Array(n + 1).fill(INF);
+      const used = new Uint8Array(n + 1);
+      do {
+        used[j0] = 1;
+        const i0 = p[j0];
+        let delta = INF, j1 = 0;
+        for (let j = 1; j <= n; j++) {
+          if (used[j]) continue;
+          const sc = (i0 - 1 < rows && j - 1 < cols) ? (scoreMatrix[i0 - 1][j - 1] || 0) : 0;
+          const cur = (1000 - sc) - u[i0] - v[j];
+          if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+          if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+        }
+        for (let j = 0; j <= n; j++) {
+          if (used[j]) { u[p[j]] += delta; v[j] -= delta; }
+          else minv[j] -= delta;
+        }
+        j0 = j1;
+      } while (p[j0] !== 0);
+      do {
+        const j1 = way[j0];
+        p[j0] = p[j1];
+        j0 = j1;
+      } while (j0 !== 0);
+    }
+    const assign = new Int32Array(rows).fill(-1);
+    for (let j = 1; j <= n; j++) {
+      if (p[j] > 0 && p[j] <= rows && j <= cols) assign[p[j] - 1] = j - 1;
+    }
+    return assign;
+  }
+
+  async function runSmartVisionMatch({ autoTriggered = false } = {}) {
+    if (state.scenes.length < 2) {
+      if (!autoTriggered) toast("تحتاج لمشهدين على الأقل لتشغيل المطابقة البصرية الذكية.", "warn");
+      return;
+    }
+    const realPool = [];
+    state.scenes.forEach((sc, origIdx) => {
+      if (isRealSceneImage(sc)) {
+        realPool.push({ origIdx, dataUrl: sc.imageDataUrl, name: sc.imageFileName || `image_${origIdx + 1}` });
+      }
+    });
+    if (!realPool.length) {
+      if (!autoTriggered) toast("لا توجد صور حقيقية بعد — اسحب الصور من Drive أو ارفعها محلياً أولاً!", "warn");
+      return;
+    }
+    if (!state.keys.length) {
+      const msg = "⚠️ أضف Google AI Studio API Key في ⚙️ المفاتيح لتشغيل المطابقة البصرية الذكية (أو اسحب وأفلت الصور يدوياً بين الكروت).";
+      addLog(msg, "warn");
+      if (!autoTriggered) toast(msg, "warn");
+      return;
+    }
+
+    const btn = $("btn-ai-vision-match");
+    const origBtn = btn?.textContent || "";
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ تحليل بصري..."; }
+    state.drivePullCancelled = false;
+
+    const pBox = $("drive-pull-progress-box");
+    pBox?.classList.remove("hidden");
+    if ($("drive-pull-bar")) $("drive-pull-bar").style.width = "6%";
+    setTxt("drive-pull-status-text", `🧠 جاري تجهيز ${realPool.length} صورة للمطابقة البصرية الذكية...`);
+    setLogOp("مطابقة بصرية ذكية", 0, realPool.length, true);
+    addLog(`🧠 بدء المطابقة البصرية الذكية: ${realPool.length} صورة ↔ ${state.scenes.length} مشهد...`, "info");
+
+    try {
+      const sceneCatalog = state.scenes.map((sc, i) => ({
+        sceneNumber: i + 1,
+        speaker: sc.speaker || "",
+        caption: String(sc.captionAr || "").slice(0, 120),
+        visual: String(sc.visualCue || sc.flowPrompt || "").slice(0, 260)
+      }));
+
+      const matchSchema = {
+        type: "object",
+        properties: {
+          matches: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                imgIndex: { type: "integer" },
+                visualSummary: { type: "string" },
+                candidates: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      sceneNumber: { type: "integer" },
+                      score: { type: "integer" },
+                      reason: { type: "string" }
+                    },
+                    required: ["sceneNumber", "score", "reason"]
+                  }
+                }
+              },
+              required: ["imgIndex", "visualSummary", "candidates"]
+            }
+          }
+        },
+        required: ["matches"]
+      };
+
+      const M = realPool.length, N = state.scenes.length;
+      const scoreMatrix = Array.from({ length: M }, () => new Float64Array(N));
+      const metaByImg = Array.from({ length: M }, () => ({ summary: "", reasons: {} }));
+      const batchSize = 10;
+
+      for (let start = 0; start < M && !state.drivePullCancelled; start += batchSize) {
+        const end = Math.min(M, start + batchSize);
+        const pct = Math.min(92, Math.round(((start + 0.5) / M) * 100));
+        if ($("drive-pull-bar")) $("drive-pull-bar").style.width = `${pct}%`;
+        setTxt("drive-pull-status-text", `🧠 تحليل بصري للصور ${start + 1} → ${end} من ${M}...`);
+        setLogOp("مطابقة بصرية ذكية", start, M, true);
+
+        const parts = [{
+          text: `You are an expert Storyboard Visual Director.
+Below is the complete list of storyboard scenes (numbered 1 to ${N}) with their Arabic captions and English visual descriptions, followed by a batch of ${end - start} images labeled IMG_0, IMG_1, etc.
+
+STORYBOARD SCENES CATALOG:
+${JSON.stringify(sceneCatalog)}
+
+TASK:
+For EACH image in this batch, inspect what is visually depicted (characters, facial expressions, objects, props, background, action, lighting, metaphor) and match it against the storyboard scenes catalog.
+- Return the top 3 best-matching scenes in "candidates" with a confidence "score" from 0 to 100 (100 = exact visual match of props/action/mood, 50 = partial match, 0 = unrelated).
+- Give a very short Arabic "visualSummary" (max 8 words) of what you see in the image, and a short Arabic "reason" for each candidate.
+- Use the exact integer imgIndex from the label "IMG_<imgIndex>".`
+        }];
+
+        for (let i = start; i < end; i++) {
+          const thumbB64 = await makeVisionThumb(realPool[i].dataUrl, i);
+          if (!thumbB64) continue;
+          parts.push({ text: `IMAGE IMG_${i} (filename: ${realPool[i].name}):` });
+          parts.push({ inlineData: { mimeType: "image/jpeg", data: thumbB64 } });
+        }
+
+        const r = await callVisionLlm({ parts, jsonSchema: matchSchema, thinkingLevel: "LOW" });
+        const parsed = parseJsonSafe(r.text);
+        const list = Array.isArray(parsed?.matches) ? parsed.matches : [];
+        list.forEach((mItem) => {
+          const idx = Number(mItem.imgIndex);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= M) return;
+          metaByImg[idx].summary = String(mItem.visualSummary || "");
+          (Array.isArray(mItem.candidates) ? mItem.candidates : []).forEach((c) => {
+            const scIdx = Number(c.sceneNumber) - 1;
+            if (Number.isInteger(scIdx) && scIdx >= 0 && scIdx < N) {
+              const scVal = Math.max(0, Math.min(100, Number(c.score) || 0));
+              // Small tie-breaker (+0.05) if image was already in this slot
+              scoreMatrix[idx][scIdx] = Math.max(scoreMatrix[idx][scIdx], scVal + (realPool[idx].origIdx === scIdx ? 0.05 : 0));
+              metaByImg[idx].reasons[scIdx] = String(c.reason || "");
+            }
+          });
+        });
+        setLogOp("مطابقة بصرية ذكية", end, M, true);
+        addLog(`✅ تم تحليل الدفعة (${start + 1}→${end}/${M}) عبر ${r.modelUsed}`, "ok");
+      }
+
+      if (state.drivePullCancelled) {
+        pBox?.classList.add("hidden");
+        setLogOp("تم إيقاف المطابقة", null, null, false);
+        return toast("⏹️ تم إيقاف المطابقة البصرية.", "warn");
+      }
+
+      // Backup current order so user can Undo with 1 click
+      backupImageOrder();
+
+      // Run global maximum-weight 1-to-1 optimal assignment
+      const assignment = solveHungarianMax(scoreMatrix, M, N);
+
+      // Reset all scene images to placeholders first, then place each matched image into its optimal scene
+      state.scenes.forEach((sc, i) => {
+        sc.imageDataUrl = makePlaceholder(i + 1, sc.captionAr, sc.speaker);
+        sc.imageFileName = "";
+        sc.isPlaceholder = true;
+        sc.matchScore = null;
+        sc.matchReason = "";
+        sc.visualSummary = "";
+        state.cinemaImgCache.delete(sc.id);
+      });
+
+      let movedCount = 0, scoreSum = 0, scoredCnt = 0;
+      for (let imgIdx = 0; imgIdx < M; imgIdx++) {
+        const scIdx = assignment[imgIdx];
+        if (scIdx < 0 || scIdx >= N) continue;
+        const imgObj = realPool[imgIdx];
+        const rawScore = Math.floor(scoreMatrix[imgIdx][scIdx] || 0);
+        const sc = state.scenes[scIdx];
+        sc.imageDataUrl = imgObj.dataUrl;
+        sc.imageFileName = imgObj.name;
+        sc.isPlaceholder = false;
+        sc.matchScore = rawScore;
+        sc.visualSummary = metaByImg[imgIdx].summary;
+        sc.matchReason = metaByImg[imgIdx].reasons[scIdx] || "";
+        if (imgObj.origIdx !== scIdx) movedCount++;
+        if (rawScore > 0) { scoreSum += rawScore; scoredCnt++; }
+      }
+
+      if ($("drive-pull-bar")) $("drive-pull-bar").style.width = "100%";
+      const avg = scoredCnt ? Math.round(scoreSum / scoredCnt) : 0;
+      const summaryMsg = `🧠 اكتملت المطابقة البصرية! تم إعادة ترتيب ${movedCount} صورة (متوسط التطابق: ${avg}%) — يمكنك التراجع بضغطة واحدة.`;
+      setTxt("drive-pull-status-text", summaryMsg);
+      setTimeout(() => pBox?.classList.add("hidden"), 4500);
+      setLogOp("الحالة: جاهز", M, M, false);
+      addLog(summaryMsg, "ok");
+      toast(`🧠 تمت المطابقة البصرية الذكية (تعديل ${movedCount} صورة • تطابق ${avg}%)!`, "ok");
+
+      renderGrid(); renderThumbs(); drawCinema(0); scheduleSave();
+    } catch (err) {
+      pBox?.classList.add("hidden");
+      setLogOp("فشل المطابقة البصرية", null, null, false);
+      addLog(`❌ خطأ في المطابقة البصرية: ${err.message}`, "err");
+      toast(`❌ فشل المطابقة البصرية: ${err.message}`, "err");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = origBtn; }
+    }
+  }
+
   function distributeOnAudio({ silent = false, preserveAll = false } = {}) {
     const p = getDynParams();
     const n = preserveAll ? Math.max(1, state.scenes.length) : (state.sceneCountMode === "manual" ? p.targetCount : (state.scenes.length || p.targetCount));
@@ -1255,7 +1631,19 @@
       const ex = state.scenes[i], s = +(i * wd).toFixed(2), e = +Math.min(p.dur, (i + 1) * wd).toFixed(2);
       const m = segs.filter((sg) => sg.endSec > s && sg.startSec < e), cap = ex?.captionAr || m.map((x) => x.text).join(" ").slice(0, 90) || `المشهد ${i + 1}`;
       const spk = ex?.speaker || m[0]?.speaker || spkName(i % 2 ? 2 : 1);
-      return { id: ex?.id || `sc_${i + 1}_${Date.now()}`, startSec: s, endSec: e, speaker: spk, captionAr: cap, visualCue: ex?.visualCue || "", flowPrompt: ex?.flowPrompt || `${cast}. Scene ${i + 1}: ${cap}. Stylized 3D comic, no text.`, cameraMotion: ex?.cameraMotion || motions[i % 4], imageDataUrl: ex?.imageDataUrl || makePlaceholder(i + 1, cap, spk), imageFileName: ex?.imageFileName || "", interactionId: ex?.interactionId || "" };
+      const hasReal = isRealSceneImage(ex);
+      return {
+        id: ex?.id || `sc_${i + 1}_${Date.now()}`, startSec: s, endSec: e, speaker: spk, captionAr: cap,
+        visualCue: ex?.visualCue || "", flowPrompt: ex?.flowPrompt || `${cast}. Scene ${i + 1}: ${cap}. Stylized 3D comic, no text.`,
+        cameraMotion: ex?.cameraMotion || motions[i % 4],
+        imageDataUrl: hasReal ? ex.imageDataUrl : makePlaceholder(i + 1, cap, spk),
+        imageFileName: hasReal ? (ex.imageFileName || "") : "",
+        isPlaceholder: !hasReal,
+        matchScore: hasReal ? (ex.matchScore ?? null) : null,
+        matchReason: hasReal ? (ex.matchReason || "") : "",
+        visualSummary: hasReal ? (ex.visualSummary || "") : "",
+        interactionId: ex?.interactionId || ""
+      };
     });
     renderGrid(); refreshFlowBox(); renderThumbs(); drawCinema(0); updateDynUI(); scheduleSave();
     if (!silent) { const msg = `📐 تم توزيع ${n} صورة على ${fmtTime(p.dur)} (${wd.toFixed(1)}ث/صورة)`; addLog(msg, "ok"); toast(msg, "ok"); }
@@ -1273,7 +1661,10 @@
     const cast = getVal("opt-cast").trim(), asp = getVal("opt-aspect-ratio", "16:9");
 
     if (!state.keys.length) {
-      state.scenes = wins.map((w, i) => ({ id: `sc_${i + 1}`, startSec: w.startSec, endSec: w.endSec, speaker: w.speaker, captionAr: w.spokenText.slice(0, 90), visualCue: "", flowPrompt: `${cast}. Scene ${w.index} (${asp}): "${w.spokenText.slice(0, 140)}". 3D comic satire, no text.`, cameraMotion: motions[i % 4], imageDataUrl: state.scenes[i]?.imageDataUrl || makePlaceholder(w.index, w.spokenText.slice(0, 48), w.speaker), interactionId: "" }));
+      state.scenes = wins.map((w, i) => {
+        const ex = state.scenes[i], hasReal = isRealSceneImage(ex);
+        return { id: `sc_${i + 1}`, startSec: w.startSec, endSec: w.endSec, speaker: w.speaker, captionAr: w.spokenText.slice(0, 90), visualCue: "", flowPrompt: `${cast}. Scene ${w.index} (${asp}): "${w.spokenText.slice(0, 140)}". 3D comic satire, no text.`, cameraMotion: motions[i % 4], imageDataUrl: hasReal ? ex.imageDataUrl : makePlaceholder(w.index, w.spokenText.slice(0, 48), w.speaker), imageFileName: hasReal ? (ex.imageFileName || "") : "", isPlaceholder: !hasReal, interactionId: "" };
+      });
       renderGrid(); refreshFlowBox(); renderThumbs(); drawCinema(0); scheduleSave();
       addLog(`✨ وضع المعاينة: ${state.scenes.length} مشاهد جاهزة.`, "ok"); return toast(`✨ ${state.scenes.length} مشاهد جاهزة!`, "ok");
     }
@@ -1294,8 +1685,8 @@
         const parsed = parseJsonSafe(r.text);
         const arr = Array.isArray(parsed?.scenes) ? parsed.scenes : [];
         arr.forEach((sc, i) => {
-          const fb = sl[i] || sl[0], prev = state.scenes[out.length]?.imageDataUrl;
-          out.push({ id: `sc_${out.length + 1}`, startSec: Number(sc.startSec ?? fb.startSec), endSec: Number(sc.endSec ?? fb.endSec), speaker: sc.speaker || fb.speaker, captionAr: sc.captionAr || fb.spokenText.slice(0, 80), visualCue: sc.visualCue || "", flowPrompt: sc.flowPrompt || `${cast}. ${sc.visualCue || ""}`, cameraMotion: sc.cameraMotion || motions[out.length % 4], imageDataUrl: prev || makePlaceholder(out.length + 1, sc.captionAr || "", sc.speaker || ""), imageFileName: state.scenes[out.length]?.imageFileName || "", interactionId: "" });
+          const fb = sl[i] || sl[0], ex = state.scenes[out.length], hasReal = isRealSceneImage(ex);
+          out.push({ id: `sc_${out.length + 1}`, startSec: Number(sc.startSec ?? fb.startSec), endSec: Number(sc.endSec ?? fb.endSec), speaker: sc.speaker || fb.speaker, captionAr: sc.captionAr || fb.spokenText.slice(0, 80), visualCue: sc.visualCue || "", flowPrompt: sc.flowPrompt || `${cast}. ${sc.visualCue || ""}`, cameraMotion: sc.cameraMotion || motions[out.length % 4], imageDataUrl: hasReal ? ex.imageDataUrl : makePlaceholder(out.length + 1, sc.captionAr || "", sc.speaker || ""), imageFileName: hasReal ? (ex.imageFileName || "") : "", isPlaceholder: !hasReal, interactionId: "" });
         });
         state.scenes = [...out];
         setLogOp(`إخراج ${r.modelUsed}`, out.length, wins.length, true);
@@ -1330,69 +1721,107 @@
       addLog(`🍌 توليد صورة #${idx + 1} عبر ${m}...`, "info");
       const { data } = await callInteractions(nbPayload(m, sc.flowPrompt, getVal("opt-aspect-ratio"), getVal("opt-image-size")));
       const ib = getIntMedia(data, "image"); if (!ib?.data) throw new Error("لم تُرجع صورة");
-      sc.imageDataUrl = `data:${ib.mime_type || "image/png"};base64,${ib.data}`; state.cinemaImgCache.delete(sc.id);
+      sc.imageDataUrl = `data:${ib.mime_type || "image/png"};base64,${ib.data}`; sc.isPlaceholder = false; sc.imageFileName = `ai_scene_${idx + 1}.png`; sc.matchScore = 100; sc.matchReason = "توليد مباشر للمشهد"; state.cinemaImgCache.delete(sc.id);
       renderGrid(); drawCinema(sc.startSec + 0.05); scheduleSave(); addLog(`✅ تم توليد صورة #${idx + 1}`, "ok");
     } catch (e) { addLog(`❌ صورة #${idx + 1}: ${e.message}`, "err"); toast(`❌ ${e.message}`, "err"); }
+  }
+
+  function swapSceneImages(i, j) {
+    if (i === j || !state.scenes[i] || !state.scenes[j]) return;
+    backupImageOrder();
+    const fields = ["imageDataUrl", "imageFileName", "isPlaceholder", "matchScore", "matchReason", "visualSummary"];
+    fields.forEach((f) => {
+      const tmp = state.scenes[i][f];
+      state.scenes[i][f] = state.scenes[j][f];
+      state.scenes[j][f] = tmp;
+    });
+    state.cinemaImgCache.delete(state.scenes[i].id);
+    state.cinemaImgCache.delete(state.scenes[j].id);
+    renderGrid(); renderThumbs(); drawCinema(state.cinemaVirtualTime); scheduleSave();
   }
 
   function renderGrid() {
     const grid = $("storyboard-grid"); if (!grid) return;
     setTxt("scenes-count-badge", `${state.scenes.length} مشهد حالياً`);
     if (!state.scenes.length) { grid.innerHTML = `<div class="col-span-full text-center py-8 text-slate-400 text-xs border border-dashed border-slate-700 rounded-2xl">لا توجد مشاهد بعد — اضغط <strong>«☁️ سحب كل صور Drive»</strong> أو <strong>«✨ حلقة تجريبية»</strong> ثم <strong>«🎬 إخراج ستوري بورد ذكي»</strong>.</div>`; return; }
-    grid.innerHTML = state.scenes.map((sc, i) => `
+    grid.innerHTML = state.scenes.map((sc, i) => {
+      const hasScore = typeof sc.matchScore === "number";
+      const scoreCls = hasScore ? (sc.matchScore >= 75 ? "bg-emerald-950/90 text-emerald-300 border-emerald-500/50" : (sc.matchScore >= 45 ? "bg-amber-950/90 text-amber-200 border-amber-500/50" : "bg-rose-950/90 text-rose-200 border-rose-500/50")) : "";
+      const tipText = [sc.visualSummary ? `👁️ ${sc.visualSummary}` : "", sc.matchReason ? `🎯 ${sc.matchReason}` : ""].filter(Boolean).join(" | ");
+      return `
       <div class="rounded-2xl bg-slate-950/90 border border-slate-800 p-2.5 flex flex-col gap-2 text-xs transition" data-scene-card="${i}">
         <div class="flex items-center justify-between gap-1">
           <span class="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-200 font-mono font-black">#${String(i + 1).padStart(2, "0")}</span>
           <span class="font-mono text-[10px] text-sky-300" dir="ltr">${fmtTime(sc.startSec)} → ${fmtTime(sc.endSec)}</span>
           <div class="flex items-center gap-0.5">
-            <button type="button" data-sc-mv="${i}:-1" title="نقل الصورة للمشهد السابق" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 disabled:opacity-30" ${i === 0 ? "disabled" : ""}>➡️</button>
-            <button type="button" data-sc-mv="${i}:1" title="نقل الصورة للمشهد التالي" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 disabled:opacity-30" ${i === state.scenes.length - 1 ? "disabled" : ""}>⬅️</button>
+            <button type="button" data-sc-mv="${i}:-1" title="تبديل الصورة مع المشهد السابق" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 disabled:opacity-30" ${i === 0 ? "disabled" : ""}>➡️</button>
+            <button type="button" data-sc-mv="${i}:1" title="تبديل الصورة مع المشهد التالي" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 disabled:opacity-30" ${i === state.scenes.length - 1 ? "disabled" : ""}>⬅️</button>
             <button type="button" data-sc-clr="${i}" title="مسح صورة هذا المشهد فقط" class="px-1.5 py-0.5 rounded bg-amber-950/70 hover:bg-amber-900 text-amber-200">🧹</button>
             <button type="button" data-sc-del="${i}" title="حذف المشهد" class="px-1.5 py-0.5 rounded bg-rose-950/70 text-rose-200 hover:bg-rose-900">✕</button>
           </div>
         </div>
-        <div class="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-800 aspect-video cursor-pointer" data-sc-prev="${i}">
-          <img src="${sc.imageDataUrl}" alt="Scene ${i + 1}" class="w-full h-full object-cover" />
+        <div draggable="true" data-sc-drag="${i}" title="اضغط للمعاينة — أو اسحب وأفلت فوق أي مشهد آخر لتبديل الصورتين فوراً" class="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-800 aspect-video cursor-grab active:cursor-grabbing" data-sc-prev="${i}">
+          <img src="${sc.imageDataUrl}" alt="Scene ${i + 1}" class="w-full h-full object-cover pointer-events-none" />
           <span class="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded bg-slate-950/80 text-[10px] text-emerald-300 font-bold">${esc(sc.speaker)}</span>
+          ${hasScore ? `<span title="${esc(tipText)}" class="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded border font-mono text-[9px] font-bold ${scoreCls}">🎯 ${sc.matchScore}%</span>` : ""}
           ${sc.imageFileName ? `<span dir="ltr" title="${esc(sc.imageFileName)}" class="absolute top-1.5 left-1.5 max-w-[75%] truncate px-1.5 py-0.5 rounded bg-slate-950/85 border border-slate-700/80 text-[9px] font-mono text-amber-200">${esc(sc.imageFileName)}</span>` : ""}
         </div>
+        ${sc.visualSummary ? `<div title="${esc(tipText)}" class="text-[10px] text-fuchsia-200/90 bg-fuchsia-950/30 border border-fuchsia-500/25 rounded-lg px-2 py-0.5 truncate">👁️ ${esc(sc.visualSummary)}</div>` : ""}
         <input data-sc-f="captionAr" data-sc-i="${i}" type="text" value="${esc(sc.captionAr)}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] text-amber-100 font-bold" />
         <textarea data-sc-f="flowPrompt" data-sc-i="${i}" rows="2" dir="ltr" class="w-full rounded-lg bg-slate-900 border border-slate-700 p-1.5 font-mono text-[10px] text-slate-300 cscroll">${esc(sc.flowPrompt)}</textarea>
         <div class="flex gap-1.5">
           <button type="button" data-sc-gen="${i}" class="flex-1 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-white font-bold text-[11px]">🎨 توليد / نسخ</button>
           <label class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-200 font-bold text-[11px] cursor-pointer">🖼️ صورة<input type="file" accept="image/*" data-sc-up="${i}" class="hidden" /></label>
         </div>
-      </div>`).join("");
+      </div>`;
+    }).join("");
     grid.querySelectorAll("[data-sc-f]").forEach((el) => { el.oninput = () => { const sc = state.scenes[Number(el.dataset.scI)]; if (sc) sc[el.dataset.scF] = el.value; refreshFlowBox(); scheduleSave(); }; });
     grid.querySelectorAll("[data-sc-prev]").forEach((el) => { el.onclick = () => { const sc = state.scenes[Number(el.dataset.scPrev)]; if (sc) { state.cinemaVirtualTime = sc.startSec + 0.05; if (state.audioBlob) $("main-audio-player").currentTime = sc.startSec; drawCinema(state.cinemaVirtualTime); } }; });
+    grid.querySelectorAll("[data-sc-drag]").forEach((el) => {
+      const idx = Number(el.dataset.scDrag);
+      el.ondragstart = (e) => { state.dragSourceIdx = idx; el.classList.add("opacity-50"); e.dataTransfer?.setData("text/plain", String(idx)); };
+      el.ondragend = () => { el.classList.remove("opacity-50"); state.dragSourceIdx = -1; };
+      el.ondragover = (e) => { e.preventDefault(); el.classList.add("ring-2", "ring-fuchsia-400"); };
+      el.ondragleave = () => { el.classList.remove("ring-2", "ring-fuchsia-400"); };
+      el.ondrop = (e) => {
+        e.preventDefault();
+        el.classList.remove("ring-2", "ring-fuchsia-400");
+        const fromIdx = state.dragSourceIdx >= 0 ? state.dragSourceIdx : Number(e.dataTransfer?.getData("text/plain"));
+        if (Number.isInteger(fromIdx) && fromIdx !== idx) {
+          swapSceneImages(fromIdx, idx);
+          toast(`🔀 تم تبديل صورة المشهد #${fromIdx + 1} ↔ #${idx + 1}`, "ok");
+        }
+      };
+    });
     grid.querySelectorAll("[data-sc-gen]").forEach((b) => { b.onclick = () => genSceneImg(Number(b.dataset.scGen)); });
     grid.querySelectorAll("[data-sc-mv]").forEach((b) => {
       b.onclick = () => {
-        const [iStr, dStr] = b.dataset.scMv.split(":"), i = Number(iStr), j = i + Number(dStr);
-        if (!state.scenes[i] || !state.scenes[j]) return;
-        const tmpUrl = state.scenes[i].imageDataUrl, tmpName = state.scenes[i].imageFileName || "";
-        state.scenes[i].imageDataUrl = state.scenes[j].imageDataUrl; state.scenes[i].imageFileName = state.scenes[j].imageFileName || "";
-        state.scenes[j].imageDataUrl = tmpUrl; state.scenes[j].imageFileName = tmpName;
-        state.cinemaImgCache.delete(state.scenes[i].id); state.cinemaImgCache.delete(state.scenes[j].id);
-        renderGrid(); renderThumbs(); drawCinema(state.cinemaVirtualTime); scheduleSave();
+        const [iStr, dStr] = b.dataset.scMv.split(":");
+        swapSceneImages(Number(iStr), Number(iStr) + Number(dStr));
       };
     });
     grid.querySelectorAll("[data-sc-clr]").forEach((b) => {
       b.onclick = () => {
         const i = Number(b.dataset.scClr), sc = state.scenes[i]; if (!sc) return;
-        sc.imageDataUrl = makePlaceholder(i + 1, sc.captionAr, sc.speaker); sc.imageFileName = "";
+        backupImageOrder();
+        sc.imageDataUrl = makePlaceholder(i + 1, sc.captionAr, sc.speaker); sc.imageFileName = ""; sc.isPlaceholder = true; sc.matchScore = null; sc.matchReason = ""; sc.visualSummary = "";
         state.cinemaImgCache.delete(sc.id); renderGrid(); renderThumbs(); drawCinema(state.cinemaVirtualTime); scheduleSave();
       };
     });
     grid.querySelectorAll("[data-sc-del]").forEach((b) => { b.onclick = () => { state.scenes.splice(Number(b.dataset.scDel), 1); renderGrid(); refreshFlowBox(); scheduleSave(); }; });
-    grid.querySelectorAll("[data-sc-up]").forEach((inp) => { inp.onchange = async (e) => { const f = e.target.files?.[0]; if (!f) return; const sc = state.scenes[Number(inp.dataset.scUp)]; if (sc) { sc.imageDataUrl = await fileUrl(f); sc.imageFileName = f.name; state.cinemaImgCache.delete(sc.id); renderGrid(); drawCinema(sc.startSec + 0.05); renderThumbs(); scheduleSave(); } e.target.value = ""; }; });
+    grid.querySelectorAll("[data-sc-up]").forEach((inp) => { inp.onchange = async (e) => { const f = e.target.files?.[0]; if (!f) return; const sc = state.scenes[Number(inp.dataset.scUp)]; if (sc) { sc.imageDataUrl = await fileUrl(f); sc.imageFileName = f.name; sc.isPlaceholder = false; sc.matchScore = null; sc.matchReason = ""; sc.visualSummary = ""; state.cinemaImgCache.delete(sc.id); renderGrid(); drawCinema(sc.startSec + 0.05); renderThumbs(); scheduleSave(); } e.target.value = ""; }; });
   }
 
   function clearImportedImagesOnly() {
     if (!state.scenes.length) return toast("لا توجد مشاهد لمسح صورها.", "warn");
+    backupImageOrder();
     state.scenes.forEach((sc, i) => {
       sc.imageDataUrl = makePlaceholder(i + 1, sc.captionAr, sc.speaker);
       sc.imageFileName = "";
+      sc.isPlaceholder = true;
+      sc.matchScore = null;
+      sc.matchReason = "";
+      sc.visualSummary = "";
     });
     state.cinemaImgCache.clear();
     renderGrid(); renderThumbs(); drawCinema(0); scheduleSave();
@@ -1402,10 +1831,15 @@
 
   function reverseSceneImagesOnly() {
     if (state.scenes.length < 2) return toast("يجب وجود مشهدين على الأقل لعكس الصور.", "warn");
-    const imgs = state.scenes.map((sc) => ({ url: sc.imageDataUrl, name: sc.imageFileName || "" })).reverse();
+    backupImageOrder();
+    const imgs = state.scenes.map((sc) => ({ url: sc.imageDataUrl, name: sc.imageFileName || "", isP: Boolean(sc.isPlaceholder), ms: sc.matchScore ?? null, mr: sc.matchReason || "", vs: sc.visualSummary || "" })).reverse();
     state.scenes.forEach((sc, i) => {
       sc.imageDataUrl = imgs[i].url;
       sc.imageFileName = imgs[i].name;
+      sc.isPlaceholder = imgs[i].isP;
+      sc.matchScore = imgs[i].ms;
+      sc.matchReason = imgs[i].mr;
+      sc.visualSummary = imgs[i].vs;
       state.cinemaImgCache.delete(sc.id);
     });
     renderGrid(); renderThumbs(); drawCinema(0); scheduleSave();
@@ -1440,7 +1874,7 @@
     const ensureSceneCount = (needed) => {
       while (state.scenes.length < needed) {
         const i = state.scenes.length;
-        state.scenes.push({ id: `sc_${i + 1}_${Date.now()}`, startSec: 0, endSec: 5, speaker: spkName(i % 2 ? 2 : 1), captionAr: `المشهد ${i + 1}`, visualCue: "", flowPrompt: `${cast}. Scene ${i + 1}`, cameraMotion: motions[i % 4], imageDataUrl: "", imageFileName: "", interactionId: "" });
+        state.scenes.push({ id: `sc_${i + 1}_${Date.now()}`, startSec: 0, endSec: 5, speaker: spkName(i % 2 ? 2 : 1), captionAr: `المشهد ${i + 1}`, visualCue: "", flowPrompt: `${cast}. Scene ${i + 1}`, cameraMotion: motions[i % 4], imageDataUrl: "", imageFileName: "", isPlaceholder: true, interactionId: "" });
       }
     };
 
@@ -1460,6 +1894,8 @@
           const idx = img.sceneNumber - 1;
           state.scenes[idx].imageDataUrl = img.dataUrl;
           state.scenes[idx].imageFileName = img.name || "";
+          state.scenes[idx].isPlaceholder = false;
+          state.scenes[idx].matchScore = null;
           state.cinemaImgCache.delete(state.scenes[idx].id);
           usedSlots.add(idx);
         } else {
@@ -1472,6 +1908,8 @@
         ensureSceneCount(cursor + 1);
         state.scenes[cursor].imageDataUrl = img.dataUrl;
         state.scenes[cursor].imageFileName = img.name || "";
+        state.scenes[cursor].isPlaceholder = false;
+        state.scenes[cursor].matchScore = null;
         state.cinemaImgCache.delete(state.scenes[cursor].id);
         usedSlots.add(cursor);
       });
@@ -1482,6 +1920,8 @@
     items.forEach((img, i) => {
       state.scenes[i].imageDataUrl = img.dataUrl;
       state.scenes[i].imageFileName = img.name || "";
+      state.scenes[i].isPlaceholder = false;
+      state.scenes[i].matchScore = null;
       state.cinemaImgCache.delete(state.scenes[i].id);
     });
     return `توزيع متسلسل (${sortModeUsed})`;
@@ -1548,6 +1988,9 @@
       setTimeout(() => $("drive-pull-progress-box")?.classList.add("hidden"), 3500);
       addLog(`✅ اكتمل سحب ${fetched.length}/${tot} صورة — ${mapLabel}`, "ok");
       toast(`✅ تم سحب ${fetched.length} صورة (${mapLabel})!`, "ok");
+      if ($("chk-auto-vision-match")?.checked && state.keys.length) {
+        await runSmartVisionMatch({ autoTriggered: true });
+      }
     } catch (err) {
       $("drive-pull-progress-box")?.classList.add("hidden"); setLogOp("فشل سحب Drive", null, null, false);
       addLog(`❌ Drive: ${err.message}`, "err"); toast(`❌ ${err.message}`, "err");
@@ -2102,6 +2545,8 @@
     on("btn-export-flow-pack", "click", exportFlowPack);
     on("btn-fetch-drive-flow-images", "click", pullAllDriveImages);
     on("btn-flow-pull-drive-win3", "click", pullAllDriveImages);
+    on("btn-ai-vision-match", "click", () => runSmartVisionMatch());
+    on("btn-undo-image-order", "click", undoImageOrder);
     on("btn-reverse-images", "click", reverseSceneImagesOnly);
     on("btn-clear-images-only", "click", clearImportedImagesOnly);
     on("btn-clear-all-scenes", "click", () => {
@@ -2150,6 +2595,9 @@
       distributeOnAudio({ silent: true, preserveAll: true });
       addLog(`📁 استيراد ${loaded.length} صورة محلية (${mapLabel}) — أولها: ${loaded.slice(0, 3).map((x) => x.name).join(" | ")}`, "ok");
       toast(`✅ تم استيراد ${loaded.length} صورة (${mapLabel})!`, "ok"); e.target.value = "";
+      if ($("chk-auto-vision-match")?.checked && state.keys.length) {
+        await runSmartVisionMatch({ autoTriggered: true });
+      }
     });
 
     on("opt-aspect-ratio", "change", () => { drawCinema(state.cinemaVirtualTime); refreshFlowBox(); updateDynUI(); });
