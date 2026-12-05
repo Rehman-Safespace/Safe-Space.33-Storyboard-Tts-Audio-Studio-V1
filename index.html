@@ -822,50 +822,6 @@
     confirmClearScenesAt: 0
   };
 
-  const TEXT_FALLBACK_CHAIN = ["gemini-4-hydrogen", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-neon"];
-  const TTS_FALLBACK_CHAIN = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
-  const XHIGH_MODELS = new Set(["gemini-4-hydrogen", "gemini-4-neon"]);
-
-  const VOICES_30 = [
-    ["Puck", "Male • Upbeat"], ["Charon", "Male • Informative"], ["Fenrir", "Male • Excitable"],
-    ["Orus", "Male • Firm"], ["Enceladus", "Male • Breathy"], ["Iapetus", "Male • Clear"],
-    ["Umbriel", "Male • Easy-going"], ["Algieba", "Male • Smooth"], ["Algenib", "Male • Gravelly"],
-    ["Rasalgethi", "Male • Informative"], ["Alnilam", "Male • Firm"], ["Schedar", "Male • Even"],
-    ["Achird", "Male • Friendly"], ["Zubenelgenubi", "Male • Casual"], ["Sadachbia", "Male • Lively"],
-    ["Sadaltager", "Male • Knowledgeable"], ["Kore", "Female • Firm"], ["Zephyr", "Female • Bright"],
-    ["Leda", "Female • Youthful"], ["Aoede", "Female • Breezy"], ["Callirrhoe", "Female • Easy-going"],
-    ["Autonoe", "Female • Bright"], ["Despina", "Female • Smooth"], ["Erinome", "Female • Clear"],
-    ["Laomedeia", "Female • Upbeat"], ["Achernar", "Female • Soft"], ["Gacrux", "Female • Mature"],
-    ["Pulcherrima", "Female • Forward"], ["Vindemiatrix", "Female • Gentle"], ["Sulafat", "Female • Warm"]
-  ];
-
-  const DEMO_SCRIPT = `ريحان: أهلاً بيكم في Safe Space! النهاردة هنتكلم عن الكارثة اليومية: القهوة الساعة 5 الصبح عشان تشتغل 10 دقايق وتقعد تسكرول 4 ساعات!
-روح: <chuckle> لا والأجمل يا ريحان إنك بتفتح 30 تاب في المتصفح وتقول أنا بعمل بحث علمي عميق.
-ريحان: بالظبط! <sigh> وفي الآخر تكتشف إنك نسيت تشرب المية، والذكاء الاصطناعي خلّص الشغل عنك في 3 ثواني.
-روح: <laugh> طب خلينا نعمل هدنة: فنجان قهوة واحد، خطوة واحدة واضحة، ومعمارية موناد تنظم اليوم بدون توتر!`;
-
-  const CODE_GS_NOTE = `// انسخ ملف "Google Apps Script — Code.gs v2.4" مباشرة إلى script.google.com
-// 1) احفظ (Ctrl+S) ثم Deploy -> Manage deployments -> Edit -> Version: New version -> Deploy
-// 2) تأكد من Who has access: Anyone لتجنّب رد HTML عند الاتصال من GitHub Pages`;
-
-  const state = {
-    keys: [], keyIdx: 0, keyStats: new Map(),
-    audioBlob: null, audioUrl: "", audioDuration: 0, timelineSegments: [], scenes: [],
-    sceneCountMode: "auto", flowMode: "auto",
-    customFolderId: "", customFolderName: "", customFolderUrl: "",
-    driveConnected: false, drivePullCancelled: false,
-    browserCurrentId: "", browserCurrentName: "My Drive", browserParentId: "",
-    ttsTurns: [
-      { speakerSlot: 1, style: "warm, witty, playful comedic timing", text: "أهلاً بيكم في Safe Space! <short pause> النهاردة هنتكلم عن إدمان القهوة والـ 30 تاب المفتوحين." },
-      { speakerSlot: 2, style: "cheerful, amused, light sarcasm", text: "<chuckle> أيوه فعلاً! بتفتح المتصفح تعمل شغل تلاقي نفسك بتتفرج على فيديو طبخ!" }
-    ],
-    activeTurnIdx: 0, ttsBlob: null, ttsUrl: "", ttsCreationJson: null, extendedVoices: [],
-    thumbBgImage: null, cinemaPlaying: false, cinemaVirtualTime: 0, cinemaRafId: null, cinemaLastTs: 0,
-    cinemaImgCache: new Map(), exportCancelled: false, autosaveTimer: null,
-    agentEnvId: null, agentActiveId: null, agentSessionKey: null, agentLastOutput: "",
-    lastCreatedVoiceId: "", logEvents: [], logApiReqs: 0, logErrors: 0, logCollapsed: false
-  };
-
   // Null-safe DOM helpers (prevents any null TypeError)
   const $ = (id) => document.getElementById(id);
   const getVal = (id, fb = "") => { const e = $(id); return e ? e.value : fb; };
@@ -2266,14 +2222,18 @@
 
     if (getVal("drive-gas-url").trim() && getVal("drive-gas-pin").trim()) {
       callGas("ping").then((r) => {
-        state.driveConnected = true; setTxt("drive-status-pill", `✅ متصل تلقائياً (v${r.version || "2.4"})`);
+        state.driveConnected = true; setTxt("drive-status-pill", `✅ متصل تلقائياً (v${r.version || "2.5"})`);
         if (r.customFlowFolderId) { state.flowMode = "manual"; state.customFolderId = r.customFlowFolderId; state.customFolderName = r.customFlowFolderName || r.customFlowFolderId; state.customFolderUrl = r.customFlowFolderUrl || ""; setVal("drive-custom-folder-input", state.customFolderId); }
         updateFolderBadges(); refreshEpisodes(); addLog(`☁️ اتصال تلقائي بـ Drive v${r.version}`, "ok");
       }).catch(() => {});
     }
   }
 
-  document.addEventListener("DOMContentLoaded", initApp);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initApp);
+  } else {
+    initApp();
+  }
 })();
 </script>
 </body>
