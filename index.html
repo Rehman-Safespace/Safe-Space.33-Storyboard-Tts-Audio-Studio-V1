@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#070b14" />
+  <title>استوديو Safe Space الكوميك الساخر — النسخة النهائية (2026 v2.1)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Cairo:wght@400;600;700;800;900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Cairo', 'Inter', system-ui, sans-serif; background: radial-gradient(circle at top right, #0f1b33 0%, #070b14 55%, #05070e 100%); color: #f8fafc; overflow-x: hidden; }
+    .glass-card { background: rgba(15, 23, 42, 0.84); backdrop-filter: blur(12px); border: 1px solid rgba(148, 163, 184, 0.16); }
+    .live-active-card { border-color: rgba(245, 197, 107, 0.94) !important; box-shadow: 0 0 22px rgba(245, 197, 107, 0.28); }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); border-radius: 999px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: rgba(245, 197, 107, 0.65); }
+    canvas { display: block; max-width: 100%; height: auto; }
+  </style>
+</head>
+<body class="min-h-screen text-slate-100 selection:bg-amber-400/30 selection:text-amber-100">
+
+  <!-- HEADER & ENGINE TABS -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/92 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 via-emerald-400 to-sky-500 flex items-center justify-center text-slate-950 font-black text-lg shadow-lg shrink-0">م</div>
+        <div>
+          <h1 class="text-sm sm:text-base font-black text-white tracking-tight flex flex-wrap items-center gap-2">
+            <span>استوديو Safe Space الكوميك الساخر</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">v2.1 • Dec 2026 Verified</span>
+          </h1>
+          <p class="text-[11px] text-slate-400">رحمن | معمارية موناد — Gemini 3.8 TTS + تفريغ 3.5 (مع Auto-Fallback) + مشاهد ديناميكية + Flow ↔ Drive ↔ فيديو</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs">
+        <span id="cloud-autosave-pill" class="px-2.5 py-1 rounded-full bg-slate-900 text-sky-300 border border-sky-500/35 font-mono text-[10px]">💾 حفظ محلي جاهز</span>
+        <span id="key-active-badge" class="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/40 font-mono text-[10px]">وضع المعاينة المجاني</span>
+        <button id="btn-toggle-settings" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-200 font-bold border border-slate-700 transition">⚙️ المفاتيح</button>
+        <button id="btn-toggle-drive" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold border border-emerald-500/35 transition">☁️ Drive والحفظ</button>
+        <button id="btn-open-ref-modal" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold border border-sky-500/35 transition">📚 الفحص والتشخيص</button>
+      </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 pb-2.5 flex flex-wrap items-center gap-2 text-xs">
+      <button type="button" data-main-win="video" class="main-win-tab px-4 py-2 rounded-xl font-black border transition bg-amber-500/20 border-amber-400 text-amber-200 shadow">🎬 محرك الفيديو والستوري بورد والثامب نيل</button>
+      <button type="button" data-main-win="tts" class="main-win-tab px-4 py-2 rounded-xl font-bold border transition bg-slate-900 border-slate-700 text-slate-300 hover:border-sky-400">🎙️ محرك الصوت (Gemini 3.8 TTS ← فيديو)</button>
+      <button type="button" data-main-win="agent" class="main-win-tab px-4 py-2 rounded-xl font-bold border transition bg-slate-900 border-slate-700 text-slate-300 hover:border-emerald-400">🤖 وكيل Antigravity + Flow_Inbox + Code.gs</button>
+      <span id="pool-health-chip" class="mr-auto px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-slate-300 font-mono text-[10px]">🔑 وضع المعاينة</span>
+    </div>
+  </header>
+
+  <div id="toast-container" class="fixed bottom-4 left-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 py-4 space-y-4">
+
+    <!-- INSTANT HOT-SWAP BANNER ON 429 -->
+    <section id="quota-hotswap-banner" class="hidden rounded-2xl bg-gradient-to-l from-amber-950/90 via-rose-950/80 to-slate-950 border-2 border-amber-400/80 p-4 shadow-2xl space-y-2.5">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="text-xs sm:text-sm font-black text-amber-300">⚡ انتهت كوتا المفتاح الحالي (HTTP 429) — استكمل فوراً بدون فقدان شغلك!</div>
+          <p id="hotswap-reason-text" class="text-[11px] text-amber-100/90 mt-0.5">الصق مفتاح Google AI Studio جديد للاستكمال من نفس النقطة، أو حوّل لـ Google Flow (صفر كوتا API).</p>
+        </div>
+        <button id="btn-dismiss-hotswap" type="button" class="px-2.5 py-1 rounded-lg bg-slate-900/80 text-slate-300 text-xs font-bold">✕</button>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2">
+        <input id="hotswap-key-input" type="text" placeholder="الصق المفتاح الجديد (AIzaSy...)..." class="flex-1 rounded-xl bg-slate-950 border border-amber-400/60 px-3.5 py-2 text-xs text-amber-100 font-mono" dir="ltr" />
+        <button id="btn-hotswap-activate" type="button" class="px-4 py-2 rounded-xl bg-gradient-to-l from-emerald-500 to-amber-400 text-slate-950 text-xs font-black whitespace-nowrap">⚡ تفعيل واستكمال</button>
+        <button id="btn-hotswap-switch-flow" type="button" class="px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-extrabold whitespace-nowrap">🎬 حوّل لـ Google Flow</button>
+      </div>
+    </section>
+
+    <!-- SETTINGS DRAWER -->
+    <section id="settings-drawer" class="hidden glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div>
+          <h2 class="text-sm font-black text-amber-300">⚙️ إعدادات المفاتيح والموديلات والهوية (Gemini API Dec 2026)</h2>
+          <p class="text-[11px] text-slate-400">تدوير تلقائي للمفاتيح + تهدئة لكل مفتاح + فحص Interactions API (النص + التفريغ + الصور + TTS).</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-quick-test-api" type="button" class="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">🧪 فحص المحركات الآن</button>
+          <button id="btn-clear-saved-local" type="button" class="px-3 py-1.5 rounded-xl bg-rose-950/70 hover:bg-rose-900 text-rose-200 border border-rose-500/40 text-xs font-bold">🧹 تصفير المحلي</button>
+          <button id="btn-close-settings" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">إغلاق ✕</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+        <div class="md:col-span-2">
+          <label class="block text-slate-300 mb-1 font-semibold">🔑 مفاتيح Google AI Studio (مفتاح في كل سطر للتدوير التلقائي عند 429):</label>
+          <textarea id="opt-api-keys" rows="2" dir="ltr" placeholder="اتركه فارغاً لوضع المعاينة المجاني، أو الصق مفتاحاً أو أكثر (AIzaSy...)..." class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-amber-100 font-mono"></textarea>
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1 font-semibold">🎨 محرك صور الستوري بورد:</label>
+          <select id="opt-image-model" class="w-full rounded-xl bg-slate-900 border border-emerald-500/50 px-3 py-2 text-emerald-100 font-bold">
+            <option value="google_flow_storyboard" selected>🎬 Google Flow Storyboard (صفر كوتا 429)</option>
+            <option value="gemini-nano-banana-2.1">🍌 Nano Banana 2.1 (2026 الموصى به 1K/2K/4K)</option>
+            <option value="gemini-3.1-flash-image">💎 Nano Banana 2 (3.1 Flash Image + 0.5K)</option>
+            <option value="gemini-3.1-flash-lite-image">⚡ Nano Banana 2 Lite (أسرع • بدون Multi-turn)</option>
+            <option value="gemini-3-pro-image">👑 Nano Banana Pro (جودة احترافية)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1 font-semibold">🧠 موديل الإخراج وبرومبتات Flow (Text LLM):</label>
+          <select id="opt-llm-model" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-slate-100">
+            <option value="gemini-4-hydrogen" selected>🚀 Gemini 4 Hydrogen (الافتراضي الرسمي 2026)</option>
+            <option value="gemini-4-neon">⚡ Gemini 4 Neon (سريع وفائق)</option>
+            <option value="gemini-4-carbon">💎 Gemini 4 Carbon (أقوى استدلال)</option>
+            <option value="gemini-3.8-flash">🌟 Gemini 3.8 Flash (مستقر)</option>
+            <option value="gemini-3.6-flash">⚡ Gemini 3.6 Flash (مستقر)</option>
+            <option value="gemini-3.5-flash-lite">💨 Gemini 3.5 Flash-Lite (بديل 2.5 Flash)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1 font-semibold">🎙️ موديل التفريغ + تقطيع 16kHz WAV:</label>
+          <div class="flex gap-2">
+            <select id="opt-transcribe-model" class="flex-1 rounded-xl bg-slate-900 border border-slate-700 px-2 py-2 text-slate-100">
+              <option value="gemini-3.5-transcribe" selected>🎙️ Gemini 3.5 Transcribe (+ Auto-Fallback)</option>
+              <option value="gemini-4-hydrogen">🚀 Gemini 4 Hydrogen (Multimodal)</option>
+              <option value="gemini-3.5-flash-lite">💨 Gemini 3.5 Flash-Lite</option>
+            </select>
+            <select id="opt-chunk-minutes" class="w-24 rounded-xl bg-slate-900 border border-slate-700 px-2 py-2 text-amber-200 font-bold" title="مدة كل قطعة WAV للتفريغ">
+              <option value="1">1 د/قطعة</option>
+              <option value="2" selected>2 د/قطعة</option>
+              <option value="3">3 د/قطعة</option>
+              <option value="5">5 د/قطعة</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1 font-semibold">🎬 المشاهد (ديناميكي لأي مدة) + طاقة موناد:</label>
+          <div class="flex gap-2">
+            <select id="opt-scene-count" class="w-28 rounded-xl bg-slate-900 border border-amber-500/50 px-2 py-2 text-amber-200 font-bold">
+              <option value="auto" selected>⚡ ديناميكي (Auto)</option>
+              <option value="4">4 لوحات</option>
+              <option value="6">6 لوحات</option>
+              <option value="8">8 لوحات</option>
+              <option value="12">12 لوحة</option>
+              <option value="16">16 لوحة</option>
+              <option value="24">24 لوحة</option>
+            </select>
+            <select id="opt-energy-mode" class="flex-1 rounded-xl bg-slate-900 border border-slate-700 px-2 py-2 text-sky-200">
+              <option value="spiral_monad" selected>🌀 لولب موناد (4-3-4)</option>
+              <option value="emdr_orbs">👁️ كرات EMDR ثنائية</option>
+              <option value="sacred_halo">✨ هالة التلاوة والنور</option>
+              <option value="motes_only">🌟 ذرات سكينة فقط</option>
+              <option value="none">🚫 بدون طاقة</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1 font-semibold">📦 حزم الإخراج + إيقاع المشهد (ث) + تهدئة (ث):</label>
+          <div class="flex gap-1.5">
+            <select id="opt-batch-size" class="flex-1 rounded-xl bg-slate-900 border border-emerald-500/40 px-2 py-2 text-emerald-200 font-bold">
+              <option value="2">2/حزمة</option>
+              <option value="4" selected>4/حزمة</option>
+              <option value="6">6/حزمة</option>
+            </select>
+            <input id="opt-sec-per-scene" type="number" min="3" max="45" value="8" title="متوسط مدة كل مشهد بالثانية في الوضع الديناميكي" class="w-16 rounded-xl bg-slate-950 border border-sky-500/40 px-1.5 py-2 text-sky-200 font-mono text-center" />
+            <input id="opt-key-pacing" type="number" min="0" max="120" value="5" title="تهدئة المفتاح بالثانية بين الطلبات" class="w-16 rounded-xl bg-slate-950 border border-slate-700 px-1.5 py-2 text-amber-200 font-mono text-center" />
+          </div>
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-slate-300 mb-1 font-semibold">🧑‍🎨 وصف الشخصيات الكارتونية الثابت (Cast Lock لـ Flow & Nano Banana):</label>
+          <input id="opt-cast" type="text" dir="ltr" value="Two endearing stylized 3D cartoon Egyptian podcast hosts: Rayhan is a witty bearded gentleman in a modern linen robe and round glasses holding a warm coffee cup; Rooh is a cheerful observant friend with a warm smile and animated hand gestures, cozy Cairo garden studio" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100 text-[11px]" />
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1 font-semibold">🏷️ هوية العلامة التجارية:</label>
+          <input id="opt-brand" type="text" value="رحمن  |  معمارية موناد" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-amber-200 font-bold" />
+        </div>
+      </div>
+    </section>
+
+    <!-- GOOGLE DRIVE & CLOUD AUTO-SAVE DRAWER -->
+    <section id="drive-drawer" class="hidden glass-card rounded-2xl p-4 sm:p-5 space-y-3 border border-emerald-500/40">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div>
+          <h2 class="text-sm font-black text-emerald-300">☁️ Google Drive والحفظ التلقائي وجسر Flow_Inbox (Code.gs v2.1)</h2>
+          <p class="text-[11px] text-slate-400">رابط الـ Web App بتاعك مضاف جاهز — اكتب الـ PIN واضغط تفعيل عشان الموبايل واللاب يتزامنوا مع Drive.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="drive-status-pill" class="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-slate-300 font-mono text-[10px]">غير متصل بـ Drive</span>
+          <button id="btn-close-drive" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">إغلاق ✕</button>
+        </div>
+      </div>
+
+      <div class="rounded-2xl bg-sky-950/35 border border-sky-500/40 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="flex items-center gap-2 font-extrabold text-emerald-300 cursor-pointer">
+            <input id="chk-cloud-autosave-enabled" type="checkbox" checked class="accent-emerald-400 w-4 h-4" />
+            <span>☁️ حفظ تلقائي سحابي (بعد كل تعديل بـ 3.5ث)</span>
+          </label>
+          <label class="flex items-center gap-1.5 text-amber-200/90 cursor-pointer" title="فعّله فقط إذا كان حساب Google Drive شخصياً ومؤمّناً">
+            <input id="chk-cloud-sync-keys" type="checkbox" class="accent-amber-400" />
+            <span>🔐 مزامنة المفاتيح سحابياً (للموبايل واللاب)</span>
+          </label>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="btn-cloud-pull-settings" type="button" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold">⬇️ استعادة الإعدادات</button>
+          <button id="btn-cloud-push-settings" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-200 font-bold border border-emerald-500/35">⬆️ رفع الإعدادات</button>
+        </div>
+      </div>
+
+      <div class="rounded-2xl bg-emerald-950/25 border border-emerald-500/35 p-3 grid grid-cols-1 md:grid-cols-12 gap-2 text-xs items-end">
+        <div class="md:col-span-7">
+          <label class="block text-emerald-200 mb-1 font-bold">🚀 رابط Google Apps Script Web App (<code>/exec</code>):</label>
+          <input id="drive-gas-url" type="text" dir="ltr" value="https://script.google.com/macros/s/AKfycbwbFTU0VUovQmsJZJIfhYiN2N-CuD4hjlMyxgx-FuRufq9ihz-1miqy7jK56cGKTzmsEw/exec" placeholder="https://script.google.com/macros/s/.../exec" class="w-full rounded-xl bg-slate-950 border border-emerald-500/40 px-3 py-2 font-mono text-emerald-100" />
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-emerald-200 mb-1 font-bold">🔑 PIN (الرقم السري):</label>
+          <input id="drive-gas-pin" type="password" dir="ltr" placeholder="اكتب الـ PIN" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 font-mono text-amber-200" />
+        </div>
+        <div class="md:col-span-3">
+          <button id="btn-drive-connect-gas" type="button" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black shadow">🚀 تفعيل وفحص Apps Script</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block text-slate-300 mb-1 font-semibold">📂 المجلد الرئيسي واسم الحلقة النشطة:</label>
+          <div class="flex gap-1.5">
+            <input id="drive-root-folder-name" type="text" dir="ltr" value="SafeSpace_Comic_Studio" class="w-1/2 rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 font-mono text-amber-200 text-[11px]" />
+            <input id="drive-episode-slug" type="text" dir="ltr" value="SafeSpace_Satire_Ep01" class="w-1/2 rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 font-mono text-emerald-200 text-[11px]" />
+          </div>
+          <div class="text-[10px] text-slate-400 mt-0.5 font-mono" dir="ltr">المسار: <span id="drive-folder-preview" class="text-emerald-300">SafeSpace_Comic_Studio/SafeSpace_Satire_Ep01</span></div>
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1 font-semibold">🗂️ التبديل بين الحلقات المحفوظة على Drive:</label>
+          <div class="flex gap-1.5">
+            <select id="drive-episodes-select" class="flex-1 rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-2 font-mono text-sky-200 text-[11px]">
+              <option value="">— اضغط تحديث لجلب حلقات Drive —</option>
+            </select>
+            <button id="btn-drive-refresh-episodes" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold border border-slate-700">🔄 تحديث</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-drive-save-project" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold">💾 حفظ المشروع على Drive</button>
+          <button id="btn-drive-load-project" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-200 font-bold border border-emerald-500/35">📂 استرجاع من Drive</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-export-local-json" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-200 font-bold border border-slate-700">⬇️ تصدير Creation JSON</button>
+          <label class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-200 font-bold border border-slate-700 cursor-pointer">
+            ⬆️ استيراد Creation JSON
+            <input id="input-import-local-json" type="file" accept=".json" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- WINDOW 1: VIDEO, STORYBOARD & DUAL THUMBNAIL STUDIO -->
+    <section id="win-video" class="main-win-panel space-y-4">
+      <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-black text-amber-300">1️⃣ الصوت + تقطيع 16kHz + تفريغ (أو Creation JSON من TTS)</h2>
+            <p class="text-[11px] text-slate-400">يستقبل الصوت من Gemini 3.8 TTS بتوقيتاته الدقيقة تلقائياً، أو يفرّغ أي ملف صوتي مهما كانت مدته ويطابق الكلام بالصور.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button id="btn-load-demo-script" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 font-bold">✨ تحميل حلقة تجريبية</button>
+            <label class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black cursor-pointer shadow">
+              📁 رفع ملف صوتي
+              <input id="audio-file-input" type="file" accept="audio/*" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-5 space-y-3 text-xs">
+            <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-slate-300">🎧 مشغل الصوت النشط</span>
+                <span id="audio-meta-badge" class="font-mono text-[10px] text-sky-300">لا يوجد ملف صوتي بعد</span>
+              </div>
+              <audio id="main-audio-player" controls class="w-full h-9"></audio>
+              <div id="timeline-sync-pill" class="text-[10px] font-mono text-emerald-300/90">⏱️ التوقيت الزمني: جاهز للربط التلقائي (TTS أو تفريغ 3.5)</div>
+            </div>
+            <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-3 space-y-2">
+              <div class="font-bold text-emerald-300">⚙️ خيارات Gemini 3.5 Transcribe (متوافقة مع قيود الدليل):</div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">وضع التفريغ (mode):</label>
+                  <select id="transcribe-mode" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-slate-100">
+                    <option value="verbatim" selected>📝 Verbatim (توقيت كلمات دقيق للفيديو)</option>
+                    <option value="smart">✨ Smart (تنظيف تلقائي للنص)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">اللغة (BCP-47):</label>
+                  <select id="transcribe-lang" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-slate-100">
+                    <option value="" selected>🌐 كشف تلقائي (Auto)</option>
+                    <option value="ar-EG">🇪🇬 العربية (مصر ar-EG)</option>
+                    <option value="en-US">🇺🇸 English (en-US)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-3 pt-1">
+                <label class="flex items-center gap-1.5 cursor-pointer text-slate-300">
+                  <input id="chk-transcribe-diarization" type="checkbox" checked class="accent-emerald-400" />
+                  <span>تمييز المتحدثين</span>
+                </label>
+                <label class="flex items-center gap-1.5 cursor-pointer text-slate-300">
+                  <input id="chk-transcribe-timestamps" type="checkbox" checked class="accent-sky-400" />
+                  <span>توقيت الكلمات (للمطابقة الزمنية)</span>
+                </label>
+              </div>
+              <input id="transcribe-custom-vocab" type="text" placeholder="قاموس مخصص (يتفعل فقط عند تعطيل المتحدثين والتوقيت): ريحان, روح, موناد" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-slate-100 disabled:opacity-40" disabled />
+              <button id="btn-run-transcribe" type="button" class="w-full py-2 rounded-xl bg-gradient-to-l from-sky-600 to-emerald-600 hover:from-sky-500 hover:to-emerald-500 text-white font-black shadow">🎙️ تقطيع 16kHz وتفريغ الصوت بالتوقيت</button>
+              <div id="transcribe-progress" class="text-[11px] text-amber-200 font-mono hidden"></div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-7 flex flex-col gap-2 text-xs">
+            <div class="flex items-center justify-between">
+              <label for="script-input" class="font-bold text-amber-200">📜 سكريبت الحلقة / النص المفرّغ:</label>
+              <span id="script-word-count" class="font-mono text-[10px] text-slate-400">0 كلمة</span>
+            </div>
+            <textarea id="script-input" rows="9" placeholder="اكتب سكريبت الحلقة (عربي أو إنجليزي)، أو ارفع ملف صوتي وفرّغه، أو ولّده من استوديو Gemini 3.8 TTS..." class="w-full flex-1 rounded-xl bg-slate-950 border border-slate-700 p-3 text-slate-100 leading-relaxed custom-scroll"></textarea>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button id="btn-generate-storyboard" type="button" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-l from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black shadow-lg">🎬 إخراج ستوري بورد ذكي متزامن مع الكلام</button>
+              <button id="btn-add-scene" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold border border-emerald-500/35">➕ مشهد</button>
+              <button id="btn-send-script-to-tts" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold border border-sky-500/35">🎙️ إرسال لـ TTS</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 2: STORYBOARD CARDS & FLOW <-> DRIVE SYNC -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-black text-emerald-300">2️⃣ لوحات الستوري بورد (Google Flow ↔ Drive / Nano Banana 2.1)</h2>
+            <p class="text-[11px] text-slate-400">كل لوحة مرتبطة بالثانية الدقيقة لما يُقال في الصوت — صدّر لـ Flow أو اسحب الصور مباشرة من مجلد Drive.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <select id="opt-image-size" class="rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-amber-200 font-mono font-bold" title="دقة الصورة (حرف K كبير إلزامي)">
+              <option value="1K" selected>1K</option>
+              <option value="2K">2K</option>
+              <option value="4K">4K</option>
+            </select>
+            <button id="btn-gen-all-images" type="button" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black shadow">🎨 توليد الصور (دفعة)</button>
+            <button id="btn-export-flow-pack" type="button" class="px-3 py-2 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-bold">📦 رفع/تصدير لـ Flow</button>
+            <button id="btn-fetch-drive-flow-images" type="button" class="px-3 py-2 rounded-xl bg-gradient-to-l from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black shadow">☁️ سحب صور Flow من Drive</button>
+            <label class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-200 font-bold border border-amber-500/35 cursor-pointer">
+              📂 استيراد محلي
+              <input id="input-bulk-flow-images" type="file" accept="image/*" multiple class="hidden" />
+            </label>
+          </div>
+        </div>
+        <div id="storyboard-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
+          <div class="col-span-full text-center py-8 text-slate-400 text-xs border border-dashed border-slate-700 rounded-2xl">لا توجد مشاهد بعد — اضغط <strong>«✨ تحميل حلقة تجريبية»</strong> ثم <strong>«🎬 إخراج ستوري بورد ذكي»</strong>.</div>
+        </div>
+      </div>
+
+      <!-- STEP 3 & 4: LIVE CINEMA PLAYER & DUAL THUMBNAIL STUDIO -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <div class="xl:col-span-7 glass-card rounded-2xl p-4 sm:p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <div>
+              <h2 class="text-sm font-black text-sky-300">3️⃣ مشغل السينما الحي + طاقة موناد + تصدير فيديو (صوت + صورة)</h2>
+              <p class="text-[11px] text-slate-400">اضغط على أي نقطة في الشريط الزمني للمعاينة الفورية + Ken Burns + ترجمة متزامنة.</p>
+            </div>
+            <select id="opt-aspect-ratio" class="rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-amber-200 font-mono text-xs font-bold">
+              <option value="16:9" selected>16:9 YouTube</option>
+              <option value="9:16">9:16 Shorts / Reels</option>
+            </select>
+          </div>
+          <div class="relative rounded-2xl overflow-hidden bg-black border border-slate-800 flex items-center justify-center">
+            <canvas id="cinema-canvas" width="1280" height="720" class="w-full max-h-[380px] object-contain"></canvas>
+            <div id="cinema-status-overlay" class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-slate-950/80 border border-slate-700 text-[10px] font-mono text-amber-300">جاهز للمعاينة</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button id="btn-cinema-play" type="button" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black">▶️ تشغيل / إيقاف</button>
+            <button id="btn-cinema-restart" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold">⏮️ من البداية</button>
+            <button id="btn-export-webm" type="button" class="mr-auto px-4 py-2 rounded-xl bg-gradient-to-l from-rose-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white font-black shadow">🎥 تصدير فيديو (بالصوت)</button>
+          </div>
+          <div id="cinema-timeline-bar" title="اضغط للانتقال لأي لحظة في الفيديو" class="w-full h-3 rounded-full bg-slate-800 overflow-hidden cursor-pointer border border-slate-700/80">
+            <div id="cinema-timeline-fill" class="h-full bg-gradient-to-l from-amber-400 to-emerald-400 w-0 transition-all pointer-events-none"></div>
+          </div>
+        </div>
+
+        <div class="xl:col-span-5 glass-card rounded-2xl p-4 sm:p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <div>
+              <h2 class="text-sm font-black text-amber-300">4️⃣ استوديو الثامب نيل المزدوج (A/B Testing)</h2>
+              <p class="text-[11px] text-slate-400">نسختان 1280×720 لاختبار أعلى نسبة نقر (CTR).</p>
+            </div>
+            <button id="btn-thumb-ai-bg" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-600/80 hover:bg-emerald-500 text-white text-xs font-bold">🍌 خلفية AI</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div class="space-y-1.5">
+              <label class="block text-[11px] font-bold text-amber-200">نسخة A (صدمة كوميك):</label>
+              <input id="thumb-title-a" type="text" value="الكافيين مش علاج!" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-amber-100 font-bold" />
+              <canvas id="thumb-canvas-a" width="1280" height="720" class="w-full rounded-xl border border-amber-500/40 bg-slate-950"></canvas>
+              <button id="btn-dl-thumb-a" type="button" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-200 font-bold">⬇️ تحميل PNG (A)</button>
+            </div>
+            <div class="space-y-1.5">
+              <label class="block text-[11px] font-bold text-sky-200">نسخة B (انقسام ساخر):</label>
+              <input id="thumb-title-b" type="text" value="السر اللي محدش قاله!" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-sky-100 font-bold" />
+              <canvas id="thumb-canvas-b" width="1280" height="720" class="w-full rounded-xl border border-sky-500/40 bg-slate-950"></canvas>
+              <button id="btn-dl-thumb-b" type="button" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-200 font-bold">⬇️ تحميل PNG (B)</button>
+            </div>
+          </div>
+          <div class="flex gap-2 text-xs">
+            <input id="thumb-badge-text" type="text" value="حلقة 01 • Safe Space" class="flex-1 rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-slate-200" />
+            <button id="btn-render-thumbs" type="button" class="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 font-bold">🔄 تحديث</button>
+          </div>
+        </div>
+      </div>
+    </section>
