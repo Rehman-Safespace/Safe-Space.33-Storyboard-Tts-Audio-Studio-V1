@@ -1611,3 +1611,1444 @@
       toast(`فشل Voice Design: ${err.message}`, "err");
     }
   }
+// ============================================================================
+  // 7. DYNAMIC AUDIO-TO-VISUAL SCENE MAKER (WORKS FOR ANY AUDIO LENGTH!)
+  // ============================================================================
+  function computeDynamicSceneWindows(segments, totalDurSec, sceneCountSetting, targetSecPerScene) {
+    const dur = Math.max(4, totalDurSec || (segments.length ? segments[segments.length - 1].endSec : 24));
+    let targetCount = 4;
+    if (sceneCountSetting === "auto") {
+      const pace = Math.max(3, Math.min(45, Number(targetSecPerScene) || 8));
+      targetCount = Math.max(2, Math.min(180, Math.round(dur / pace)));
+    } else {
+      targetCount = Math.max(1, Number(sceneCountSetting) || 4);
+    }
+
+    const windows = [];
+    const winDur = dur / targetCount;
+    for (let i = 0; i < targetCount; i++) {
+      const s = Number((i * winDur).toFixed(2));
+      const e = Number(Math.min(dur, (i + 1) * winDur).toFixed(2));
+      const matchingSegs = segments.filter((seg) => seg.endSec > s && seg.startSec < e);
+      const spokenText = matchingSegs.map((x) => `${x.speaker ? x.speaker + ": " : ""}${x.text}`).join(" ").trim();
+      const dominantSpeaker = matchingSegs[0]?.speaker || getSpeakerName(i % 2 === 0 ? 1 : 2);
+      windows.push({
+        index: i + 1,
+        startSec: s,
+        endSec: e,
+        speaker: dominantSpeaker,
+        spokenText: spokenText || `المشهد ${i + 1}`
+      });
+    }
+    return windows;
+  }
+
+  function buildStoryboardJsonSchema() {
+    return {
+      type: "object",
+      properties: {
+        scenes: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              sceneNumber: { type: "integer" },
+              startSec: { type: "number" },
+              endSec: { type: "number" },
+              speaker: { type: "string" },
+              captionAr: { type: "string" },
+              visualCue: { type: "string" },
+              flowPrompt: { type: "string" },
+              cameraMotion: { type: "string", enum: ["zoom_in", "zoom_out", "pan_left", "pan_right"] }
+            },
+            required: ["sceneNumber", "startSec", "endSec", "speaker", "captionAr", "visualCue", "flowPrompt", "cameraMotion"]
+          }
+        }
+      },
+      required: ["scenes"]
+    };
+  }
+
+  async function generateDynamicStoryboard() {
+    const script = $("script-input").value.trim();
+    if (!script && !state.timelineSegments.length) {
+      return toast("اكتب سكريبت أو فرّغ ملف صوتي أو اضغط «تحميل حلقة تجريبية» أولاً!", "warn");
+    }
+
+    const segments = state.timelineSegments.length
+      ? state.timelineSegments
+      : buildSegmentsFromWords([], script, state.audioDuration || 0);
+    const totalDur = state.audioDuration || (segments.length ? segments[segments.length - 1].endSec : 24);
+    const windows = computeDynamicSceneWindows(
+      segments,
+      totalDur,
+      $("opt-scene-count").value,
+      $("opt-sec-per-scene").value
+    );
+    const castLock = $("opt-cast").value.trim();
+    const aspect = $("opt-aspect-ratio").value;
+
+    // Free Preview Mode (no API Key)
+    if (!state.keys.length) {
+      const motions = ["zoom_in", "pan_left", "zoom_out", "pan_right"];
+      state.scenes = windows.map((w, idx) => ({
+        id: `sc_${idx + 1}`,
+        startSec: w.startSec,
+        endSec: w.endSec,
+        speaker: w.speaker,
+        captionAr: w.spokenText.slice(0, 95),
+        visualCue: `Comic reaction matching dialogue at ${fmtTime(w.startSec)}`,
+        flowPrompt: `${castLock}. Scene ${w.index} (${aspect}): Expressive stylized 3D comic shot matching: "${w.spokenText.slice(0, 140)}". Warm golden studio lighting, crisp Pixar-inspired satire aesthetic, NO text or watermarks inside the artwork.`,
+        cameraMotion: motions[idx % motions.length],
+        imageDataUrl: createPlaceholderComicCard(w.index, w.spokenText.slice(0, 50), w.speaker),
+        interactionId: ""
+      }));
+      renderStoryboardGrid();
+      refreshFlowInboxPreview();
+      renderThumbnails();
+      drawCinemaFrame(0);
+      toast(`✨ وضع المعاينة: تم بناء ${state.scenes.length} مشاهد متزامنة مع ${fmtTime(totalDur)}!`, "ok");
+      scheduleAutoSave();
+      return;
+    }
+
+    // Live AI Mode: Batches of 12 scenes so ANY audio length (30s to 60min+) never hits token limits!
+    const llmModel = normalizeModelId($("opt-llm-model").value);
+    const batchMax = 12;
+    const allGenerated = [];
+    toast(`🎬 جاري إخراج ${windows.length} مشهد ذكي عبر ${llmModel} (مطابقة الكلام بالصورة)...`, "info");
+
+    try {
+      for (let start = 0; start < windows.length; start += batchMax) {
+        const slice = windows.slice(start, start + batchMax);
+        const prompt = `You are the Director & Google Flow Prompt Architect for "Safe Space" satirical 3D comic studio.
+CAST LOCK (keep characters visually consistent in EVERY flowPrompt):
+${castLock}
+
+ASPECT RATIO: ${aspect}
+TASK: For each time-locked dialogue window below, design a hilarious, visually literal, expressive comic scene where WHAT IS SEEN directly matches WHAT IS SAID during that exact timestamp.
+- Preserve exact startSec and endSec from each window.
+- captionAr: crisp short on-screen subtitle (same language as spoken text, max 14 words).
+- visualCue: short description of visual gag / props / character expression.
+- flowPrompt: rich English prompt ready for Google Flow & Nano Banana 2.1 (include Cast Lock details, camera angle, comedic visual metaphor matching the spoken words, studio lighting, "no text in image").
+
+WINDOWS:
+${JSON.stringify(slice, null, 2)}`;
+
+        const resp = await callInteractionsAPI({
+          model: llmModel,
+          input: prompt,
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+            schema: buildStoryboardJsonSchema()
+          }
+        });
+
+        const parsed = JSON.parse(extractTextFromInteraction(resp));
+        const batchScenes = Array.isArray(parsed?.scenes) ? parsed.scenes : [];
+        batchScenes.forEach((sc, idx) => {
+          const fallbackWin = slice[idx] || slice[0];
+          allGenerated.push({
+            id: `sc_${allGenerated.length + 1}`,
+            startSec: Number(sc.startSec ?? fallbackWin.startSec),
+            endSec: Number(sc.endSec ?? fallbackWin.endSec),
+            speaker: sc.speaker || fallbackWin.speaker,
+            captionAr: sc.captionAr || fallbackWin.spokenText.slice(0, 80),
+            visualCue: sc.visualCue || "",
+            flowPrompt: sc.flowPrompt || `${castLock}. ${sc.visualCue || ""}`,
+            cameraMotion: sc.cameraMotion || "zoom_in",
+            imageDataUrl: createPlaceholderComicCard(allGenerated.length + 1, sc.captionAr || "", sc.speaker || ""),
+            interactionId: ""
+          });
+        });
+      }
+
+      state.scenes = allGenerated;
+      renderStoryboardGrid();
+      refreshFlowInboxPreview();
+      renderThumbnails();
+      drawCinemaFrame(0);
+      toast(`✅ تم إخراج ${state.scenes.length} مشاهد متزامنة بدقة مع الصوت!`, "ok");
+      scheduleAutoSave();
+    } catch (err) {
+      toast(`❌ خطأ في إخراج الستوري بورد: ${err.message}`, "err");
+    }
+  }
+
+  function createPlaceholderComicCard(num, caption, speaker) {
+    const c = document.createElement("canvas");
+    c.width = 640; c.height = 360;
+    const g = c.getContext("2d");
+    const grad = g.createLinearGradient(0, 0, 640, 360);
+    grad.addColorStop(0, num % 2 === 0 ? "#0f2942" : "#1e1b4b");
+    grad.addColorStop(1, "#090d1a");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 640, 360);
+    g.strokeStyle = "rgba(245, 197, 107, 0.35)";
+    g.lineWidth = 4;
+    g.strokeRect(14, 14, 612, 332);
+    g.fillStyle = "#f5c56b";
+    g.font = "bold 28px Cairo, sans-serif";
+    g.textAlign = "center";
+    g.fillText(`Scene #${String(num).padStart(2, "0")} • ${speaker || "Safe Space"}`, 320, 145);
+    g.fillStyle = "#cbd5e1";
+    g.font = "20px Cairo, sans-serif";
+    g.fillText((caption || "Ready for Google Flow / Nano Banana 2.1").slice(0, 44), 320, 200);
+    g.fillStyle = "#34d399";
+    g.font = "15px monospace";
+    g.fillText("Upload Flow image or click Generate AI", 320, 255);
+    return c.toDataURL("image/png");
+  }
+
+  // ============================================================================
+  // 8. STORYBOARD UI + NANO BANANA 2.1 GUARDS + FLOW <-> DRIVE BRIDGE
+  // ============================================================================
+  function buildNanoBananaPayload(model, prompt, aspectRatio, imageSize, prevInteractionId = "") {
+    const normalized = normalizeModelId(model);
+    let safeSize = String(imageSize || "1K").toUpperCase();
+    if (normalized === "gemini-nano-banana-2.1" && !["1K", "2K", "4K"].includes(safeSize)) safeSize = "1K";
+    const payload = {
+      model: normalized,
+      input: [{ type: "text", text: prompt }],
+      response_format: { type: "image", aspect_ratio: aspectRatio || "16:9", image_size: safeSize }
+    };
+    if (prevInteractionId && normalized !== "gemini-3.1-flash-lite-image") {
+      payload.previous_interaction_id = prevInteractionId;
+    }
+    return payload;
+  }
+
+  async function generateSingleSceneImage(idx) {
+    const sc = state.scenes[idx];
+    if (!sc) return;
+    const imgModel = $("opt-image-model").value;
+    if (imgModel === "google_flow_storyboard") {
+      navigator.clipboard?.writeText(sc.flowPrompt).catch(() => {});
+      return toast(`📋 تم نسخ برومبت المشهد #${idx + 1} لـ Google Flow! احفظ الصورة كـ scene_${String(idx + 1).padStart(2, "0")}.png`, "info");
+    }
+    if (!state.keys.length) return toast("أضف API Key أو اختار وضع Google Flow Storyboard المجاني!", "warn");
+
+    try {
+      toast(`🍌 جاري توليد صورة المشهد #${idx + 1} عبر ${imgModel}...`, "info");
+      const resp = await callInteractionsAPI(buildNanoBananaPayload(imgModel, sc.flowPrompt, $("opt-aspect-ratio").value, $("opt-image-size").value, ""));
+      const imgBlock = extractMediaFromInteraction(resp, "image");
+      if (!imgBlock?.data) throw new Error("لم تُرجع الاستجابة صورة (تحقق من الفوترة لـ Nano Banana).");
+      sc.imageDataUrl = `data:${imgBlock.mime_type || "image/png"};base64,${imgBlock.data}`;
+      sc.interactionId = resp.id || "";
+      state.cinemaImgCache.delete(sc.id);
+      renderStoryboardGrid();
+      drawCinemaFrame(sc.startSec + 0.05);
+      toast(`✅ تم توليد صورة المشهد #${idx + 1}!`, "ok");
+      scheduleAutoSave();
+    } catch (err) {
+      toast(`❌ فشل توليد المشهد #${idx + 1}: ${err.message}`, "err");
+    }
+  }
+
+  async function generateAllSceneImages() {
+    if (!state.scenes.length) return toast("أنشئ الستوري بورد أولاً!", "warn");
+    if ($("opt-image-model").value === "google_flow_storyboard") return exportOrPushFlowPack();
+    const batchSize = Math.max(1, Number($("opt-batch-size").value || 4));
+    for (let i = 0; i < state.scenes.length; i += batchSize) {
+      const end = Math.min(state.scenes.length, i + batchSize);
+      for (let j = i; j < end; j++) await generateSingleSceneImage(j);
+    }
+  }
+
+  function renderStoryboardGrid() {
+    const grid = $("storyboard-grid");
+    if (!grid) return;
+    if (!state.scenes.length) {
+      grid.innerHTML = `<div class="col-span-full text-center py-8 text-slate-400 text-xs border border-dashed border-slate-700 rounded-2xl">لا توجد مشاهد بعد — اضغط <strong>«✨ تحميل حلقة تجريبية»</strong> ثم <strong>«🎬 إخراج ستوري بورد ذكي»</strong>.</div>`;
+      return;
+    }
+
+    grid.innerHTML = state.scenes.map((sc, idx) => `
+      <div class="rounded-2xl bg-slate-950/90 border border-slate-800 p-2.5 flex flex-col gap-2 text-xs transition" data-scene-card="${idx}">
+        <div class="flex items-center justify-between gap-1">
+          <span class="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-200 font-mono font-black">#${String(idx + 1).padStart(2, "0")}</span>
+          <span class="font-mono text-[10px] text-sky-300" dir="ltr">${fmtTime(sc.startSec)} → ${fmtTime(sc.endSec)}</span>
+          <button type="button" data-sc-del="${idx}" class="px-1.5 py-0.5 rounded bg-rose-950/70 text-rose-200 hover:bg-rose-900">✕</button>
+        </div>
+        <div class="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-800 aspect-video cursor-pointer" data-sc-preview="${idx}" title="اضغط لمعاينة هذا المشهد في المشغل">
+          <img src="${sc.imageDataUrl}" alt="Scene ${idx + 1}" class="w-full h-full object-cover" />
+          <span class="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded bg-slate-950/80 text-[10px] text-emerald-300 font-bold">${escapeHtml(sc.speaker)}</span>
+        </div>
+        <input data-sc-field="captionAr" data-sc-idx="${idx}" type="text" value="${escapeHtml(sc.captionAr)}" placeholder="الترجمة على الشاشة..." class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] text-amber-100 font-bold" />
+        <textarea data-sc-field="flowPrompt" data-sc-idx="${idx}" rows="3" dir="ltr" class="w-full rounded-lg bg-slate-900 border border-slate-700 p-1.5 font-mono text-[10px] text-slate-300 custom-scroll">${escapeHtml(sc.flowPrompt)}</textarea>
+        <div class="flex gap-1.5">
+          <button type="button" data-sc-gen="${idx}" class="flex-1 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-white font-bold text-[11px]">🎨 توليد / نسخ</button>
+          <label class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-200 font-bold text-[11px] cursor-pointer">
+            🖼️ صورة
+            <input type="file" accept="image/*" data-sc-upload="${idx}" class="hidden" />
+          </label>
+        </div>
+      </div>
+    `).join("");
+
+    grid.querySelectorAll("[data-sc-field]").forEach((el) => {
+      const idx = Number(el.dataset.scIdx);
+      const f = el.dataset.scField;
+      el.addEventListener("input", () => {
+        if (state.scenes[idx]) state.scenes[idx][f] = el.value;
+        refreshFlowInboxPreview();
+        scheduleAutoSave();
+      });
+    });
+    grid.querySelectorAll("[data-sc-preview]").forEach((box) => {
+      box.addEventListener("click", () => {
+        const sc = state.scenes[Number(box.dataset.scPreview)];
+        if (sc) {
+          state.cinemaVirtualTime = sc.startSec + 0.05;
+          if (state.audioBlob) $("main-audio-player").currentTime = sc.startSec;
+          drawCinemaFrame(state.cinemaVirtualTime);
+        }
+      });
+    });
+    grid.querySelectorAll("[data-sc-gen]").forEach((btn) => {
+      btn.addEventListener("click", () => generateSingleSceneImage(Number(btn.dataset.scGen)));
+    });
+    grid.querySelectorAll("[data-sc-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.scenes.splice(Number(btn.dataset.scDel), 1);
+        renderStoryboardGrid();
+        refreshFlowInboxPreview();
+        scheduleAutoSave();
+      });
+    });
+    grid.querySelectorAll("[data-sc-upload]").forEach((inp) => {
+      inp.addEventListener("change", async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const idx = Number(inp.dataset.scUpload);
+        const url = await fileToDataUrl(file);
+        if (state.scenes[idx]) {
+          state.scenes[idx].imageDataUrl = url;
+          state.cinemaImgCache.delete(state.scenes[idx].id);
+          renderStoryboardGrid();
+          drawCinemaFrame(state.scenes[idx].startSec + 0.05);
+          renderThumbnails();
+          scheduleAutoSave();
+        }
+      });
+    });
+  }
+
+  function fileToDataUrl(file) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result);
+      r.onerror = rej;
+      r.readAsDataURL(file);
+    });
+  }
+
+  function extractSceneIndexFromFilename(name, fallbackIdx) {
+    const m = String(name || "").match(/(\d+)/);
+    return m ? Math.max(0, parseInt(m[1], 10) - 1) : fallbackIdx;
+  }
+
+  function buildFlowPackageText() {
+    const ep = $("drive-episode-slug").value.trim() || "SafeSpace_Ep01";
+    const lines = [
+      `=== GOOGLE FLOW STORYBOARD PACK: ${ep} ===`,
+      `Aspect Ratio: ${$("opt-aspect-ratio").value} | Total Scenes: ${state.scenes.length}`,
+      `Save generated images as scene_01.png, scene_02.png ... into Drive/${$("drive-root-folder-name").value}/${ep}/Flow_Inbox/`,
+      ""
+    ];
+    state.scenes.forEach((sc, i) => {
+      const num = String(i + 1).padStart(2, "0");
+      lines.push(`[scene_${num}.png] (${fmtTime(sc.startSec)} -> ${fmtTime(sc.endSec)} | ${sc.speaker})`);
+      lines.push(`CAPTION: ${sc.captionAr}`);
+      lines.push(`PROMPT: ${sc.flowPrompt}`);
+      lines.push("------------------------------------------------------------");
+    });
+    return lines.join("\n");
+  }
+
+  function refreshFlowInboxPreview() {
+    const box = $("flow-inbox-preview");
+    if (box) box.value = state.scenes.length ? buildFlowPackageText() : "لا توجد مشاهد بعد لتصديرها إلى Google Flow.";
+  }
+
+  async function exportOrPushFlowPack() {
+    if (!state.scenes.length) return toast("أخرج الستوري بورد أولاً قبل التصدير لـ Flow!", "warn");
+    const txt = buildFlowPackageText();
+    const manifest = {
+      episodeSlug: $("drive-episode-slug").value.trim(),
+      aspectRatio: $("opt-aspect-ratio").value,
+      generatedAt: new Date().toISOString(),
+      scenes: state.scenes.map((sc, i) => ({
+        fileName: `scene_${String(i + 1).padStart(2, "0")}.png`,
+        sceneNumber: i + 1,
+        startSec: sc.startSec,
+        endSec: sc.endSec,
+        speaker: sc.speaker,
+        captionAr: sc.captionAr,
+        flowPrompt: sc.flowPrompt
+      }))
+    };
+
+    if (state.driveConnected) {
+      try {
+        const res = await callGasDrive("saveFlowPackage", {
+          promptsTxt: txt,
+          manifestJson: manifest,
+          creationTimelineJson: state.ttsCreationJson || undefined
+        });
+        toast(`☁️ تم رفع حزمة Flow_Inbox على Drive بنجاح (${res.folderPath})!`, "ok");
+      } catch (err) {
+        toast(`تعذّر الرفع على Drive (${err.message}) — تم التحميل محلياً.`, "warn");
+      }
+    }
+    downloadTextFile(`${$("drive-episode-slug").value || "episode"}_flow_prompts.txt`, txt, "text/plain");
+    toast("📦 تم تجهيز حزمة Google Flow! احفظ الصور داخل Flow_Inbox ثم اضغط «☁️ سحب صور Flow من Drive».", "ok");
+  }
+
+  async function fetchFlowImagesFromDrive() {
+    if (!state.driveConnected) return toast("فعّل اتصال Google Drive من زر «☁️ Drive والحفظ» أولاً!", "warn");
+    if (!state.scenes.length) return toast("أخرج الستوري بورد أولاً عشان نربط الصور بالجدول الزمني!", "warn");
+
+    try {
+      toast("☁️ جاري سحب صور Flow_Inbox من Google Drive وربطها بمشاهد الفيديو...", "info");
+      let offset = 0;
+      let matchedCount = 0;
+      let totalFound = 0;
+
+      while (true) {
+        const res = await callGasDrive("fetchFlowImages", { offset, maxImages: 15 });
+        totalFound = res.totalFound || 0;
+        const imgs = Array.isArray(res.images) ? res.images : [];
+        imgs.forEach((img, localIdx) => {
+          const targetIdx = (img.sceneNumber && img.sceneNumber <= state.scenes.length)
+            ? img.sceneNumber - 1
+            : extractSceneIndexFromFilename(img.name, offset + localIdx);
+          if (state.scenes[targetIdx]) {
+            state.scenes[targetIdx].imageDataUrl = img.dataUrl;
+            state.cinemaImgCache.delete(state.scenes[targetIdx].id);
+            matchedCount++;
+          }
+        });
+        offset += imgs.length;
+        if (!imgs.length || offset >= totalFound) break;
+      }
+
+      if (!totalFound) {
+        return toast("مجلد Flow_Inbox فارغ حالياً — ارفع صور Flow باسم scene_01.png, scene_02.png وجرّب تاني.", "warn");
+      }
+      renderStoryboardGrid();
+      renderThumbnails();
+      drawCinemaFrame(0);
+      toast(`✅ تم سحب وربط ${matchedCount} صورة من Flow_Inbox إلى محرك الفيديو تلقائياً!`, "ok");
+      scheduleAutoSave();
+    } catch (err) {
+      toast(`❌ فشل سحب صور Flow من Drive: ${err.message}`, "err");
+    }
+  }
+
+  // ============================================================================
+  // 9. LIVE CINEMA PLAYER (SEEKABLE) + MONAD ENERGY + MOBILE-SAFE VIDEO EXPORT
+  // ============================================================================
+  function getSceneAtTime(t) {
+    if (!state.scenes.length) return { scene: null, idx: -1 };
+    for (let i = 0; i < state.scenes.length; i++) {
+      const sc = state.scenes[i];
+      if (t >= sc.startSec && t < sc.endSec) return { scene: sc, idx: i };
+    }
+    return { scene: state.scenes[state.scenes.length - 1], idx: state.scenes.length - 1 };
+  }
+
+  function getTotalTimelineDuration() {
+    if (state.audioDuration > 0) return state.audioDuration;
+    if (state.scenes.length) return Math.max(4, state.scenes[state.scenes.length - 1].endSec || state.scenes.length * 6);
+    return 12;
+  }
+
+  function getCachedImage(sc) {
+    if (!sc?.imageDataUrl) return null;
+    let img = state.cinemaImgCache.get(sc.id);
+    if (!img) {
+      img = new Image();
+      img.src = sc.imageDataUrl;
+      state.cinemaImgCache.set(sc.id, img);
+    }
+    return img.complete && img.naturalWidth > 0 ? img : null;
+  }
+
+  function drawMonadEnergyOverlay(ctx, w, h, t, mode) {
+    if (mode === "none") return;
+    ctx.save();
+    if (mode === "spiral_monad") {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 1.4);
+      ctx.strokeStyle = `rgba(245, 197, 107, ${0.14 + pulse * 0.14})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let a = 0; a < Math.PI * 6; a += 0.12) {
+        const r = 18 + a * (12 + pulse * 4);
+        const x = w * 0.88 + Math.cos(a + t * 0.7) * r * 0.45;
+        const y = h * 0.22 + Math.sin(a + t * 0.7) * r * 0.45;
+        if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    } else if (mode === "emdr_orbs") {
+      const x = w * 0.5 + Math.sin(t * 2.2) * (w * 0.36);
+      const y = h * 0.14;
+      const g = ctx.createRadialGradient(x, y, 4, x, y, 36);
+      g.addColorStop(0, "rgba(56, 189, 248, 0.85)");
+      g.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, 36, 0, Math.PI * 2); ctx.fill();
+    } else if (mode === "sacred_halo") {
+      const g = ctx.createRadialGradient(w / 2, h / 2, h * 0.15, w / 2, h / 2, h * 0.72);
+      g.addColorStop(0, "rgba(245, 197, 107, 0)");
+      g.addColorStop(1, `rgba(245, 197, 107, ${0.12 + 0.06 * Math.sin(t * 1.8)})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    } else if (mode === "motes_only") {
+      ctx.fillStyle = "rgba(253, 224, 71, 0.35)";
+      for (let i = 0; i < 18; i++) {
+        const x = ((i * 97 + t * 22) % w);
+        const y = ((i * 53 + Math.sin(t + i) * 30 + h) % h);
+        ctx.beginPath(); ctx.arc(x, y, 2.5 + (i % 3), 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawCinemaFrame(t) {
+    const canvas = $("cinema-canvas");
+    if (!canvas) return;
+    const isVert = $("opt-aspect-ratio").value === "9:16";
+    const targetW = isVert ? 720 : 1280;
+    const targetH = isVert ? 1280 : 720;
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width, h = canvas.height;
+    ctx.fillStyle = "#060913";
+    ctx.fillRect(0, 0, w, h);
+
+    const { scene, idx } = getSceneAtTime(t);
+    if (scene) {
+      const img = getCachedImage(scene);
+      const localDur = Math.max(0.5, scene.endSec - scene.startSec);
+      const prog = Math.max(0, Math.min(1, (t - scene.startSec) / localDur));
+      const scale = scene.cameraMotion === "zoom_out" ? (1.12 - prog * 0.12) : (1.0 + prog * 0.12);
+      const panX = scene.cameraMotion === "pan_left" ? (0.5 - prog) * 40 : (scene.cameraMotion === "pan_right" ? (prog - 0.5) * 40 : 0);
+
+      if (img) {
+        const imgRatio = img.naturalWidth / img.naturalHeight;
+        const canRatio = w / h;
+        let dw = w, dh = h;
+        if (imgRatio > canRatio) { dh = h * scale; dw = dh * imgRatio; }
+        else { dw = w * scale; dh = dw / imgRatio; }
+        ctx.drawImage(img, (w - dw) / 2 + panX, (h - dh) / 2, dw, dh);
+      }
+
+      const vig = ctx.createLinearGradient(0, h * 0.62, 0, h);
+      vig.addColorStop(0, "rgba(5, 8, 18, 0)");
+      vig.addColorStop(1, "rgba(5, 8, 18, 0.88)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, h * 0.62, w, h * 0.38);
+
+      drawMonadEnergyOverlay(ctx, w, h, t, $("opt-energy-mode").value);
+
+      const brand = $("opt-brand").value.trim();
+      if (brand) {
+        ctx.save();
+        ctx.font = `800 ${isVert ? 22 : 24}px Cairo, sans-serif`;
+        ctx.fillStyle = "rgba(245, 197, 107, 0.88)";
+        ctx.textAlign = "left";
+        ctx.fillText(brand, 28, 44);
+        ctx.restore();
+      }
+
+      if (scene.captionAr) {
+        ctx.save();
+        ctx.font = `900 ${isVert ? 34 : 38}px Cairo, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = "rgba(2, 6, 23, 0.92)";
+        ctx.fillStyle = "#fef08a";
+        wrapTextCanvas(ctx, scene.captionAr, w / 2, h - (isVert ? 120 : 68), w - 90, isVert ? 46 : 48);
+        ctx.restore();
+      }
+
+      document.querySelectorAll("[data-scene-card]").forEach((card) => {
+        card.classList.toggle("live-active-card", Number(card.dataset.sceneCard) === idx);
+      });
+    } else {
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "bold 28px Cairo, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("أخرج الستوري بورد أولاً لمعاينة السينما الحية", w / 2, h / 2);
+    }
+
+    const total = getTotalTimelineDuration();
+    const pct = Math.min(100, (t / total) * 100);
+    $("cinema-timeline-fill").style.width = `${pct.toFixed(1)}%`;
+    $("cinema-status-overlay").textContent = `${fmtTime(t)} / ${fmtTime(total)}`;
+  }
+
+  function wrapTextCanvas(ctx, text, x, y, maxW, lineH) {
+    const words = String(text || "").split(/\s+/);
+    const lines = [];
+    let cur = "";
+    for (const word of words) {
+      const test = cur ? `${cur} ${word}` : word;
+      if (ctx.measureText(test).width > maxW && cur) { lines.push(cur); cur = word; }
+      else cur = test;
+    }
+    if (cur) lines.push(cur);
+    const startY = y - (lines.length - 1) * (lineH * 0.65);
+    lines.forEach((ln, i) => {
+      ctx.strokeText(ln, x, startY + i * lineH);
+      ctx.fillText(ln, x, startY + i * lineH);
+    });
+  }
+
+  function cinemaLoop(ts) {
+    if (!state.cinemaPlaying) return;
+    const player = $("main-audio-player");
+    const total = getTotalTimelineDuration();
+    if (state.audioBlob && !player.paused) {
+      state.cinemaVirtualTime = player.currentTime;
+    } else {
+      const dt = state.cinemaLastTs ? (ts - state.cinemaLastTs) / 1000 : 0.016;
+      state.cinemaVirtualTime += dt;
+    }
+    state.cinemaLastTs = ts;
+
+    if (state.cinemaVirtualTime >= total) {
+      state.cinemaPlaying = false;
+      state.cinemaVirtualTime = 0;
+      drawCinemaFrame(0);
+      return;
+    }
+    drawCinemaFrame(state.cinemaVirtualTime);
+    state.cinemaRafId = requestAnimationFrame(cinemaLoop);
+  }
+
+  function stopCinemaPreview() {
+    state.cinemaPlaying = false;
+    if (state.cinemaRafId) cancelAnimationFrame(state.cinemaRafId);
+    state.cinemaRafId = null;
+    if (state.audioBlob) $("main-audio-player").pause();
+  }
+
+  function toggleCinemaPlay() {
+    if (!state.scenes.length) return toast("أخرج الستوري بورد أولاً!", "warn");
+    const player = $("main-audio-player");
+    if (state.cinemaPlaying) {
+      stopCinemaPreview();
+    } else {
+      state.cinemaPlaying = true;
+      state.cinemaLastTs = 0;
+      if (state.audioBlob) {
+        player.currentTime = state.cinemaVirtualTime;
+        player.play().catch(() => {});
+      }
+      state.cinemaRafId = requestAnimationFrame(cinemaLoop);
+    }
+  }
+
+  function pickSupportedVideoMime() {
+    if (typeof MediaRecorder === "undefined") return "";
+    const candidates = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"];
+    return candidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+  }
+
+  async function exportCinemaWebmVideo() {
+    if (!state.scenes.length) return toast("أخرج الستوري بورد أولاً قبل تصدير الفيديو!", "warn");
+    const mime = pickSupportedVideoMime();
+    if (!mime) return toast("متصفحك الحالي لا يدعم MediaRecorder — استخدم Chrome على اللاب أو الأندرويد للتصدير.", "err");
+
+    // Stop any running preview loop so frames never clash!
+    stopCinemaPreview();
+
+    const canvas = $("cinema-canvas");
+    const total = getTotalTimelineDuration();
+    toast(`🎥 جاري تسجيل وتصدير الفيديو (${fmtTime(total)}) مع الصوت... لا تغلق الصفحة!`, "info");
+
+    const canvasStream = canvas.captureStream(30);
+    let audioCtx = null;
+    let combinedStream = canvasStream;
+
+    if (state.audioBlob) {
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const decoded = await audioCtx.decodeAudioData(await state.audioBlob.arrayBuffer());
+        const dest = audioCtx.createMediaStreamDestination();
+        const src = audioCtx.createBufferSource();
+        src.buffer = decoded;
+        src.connect(dest);
+        src.connect(audioCtx.destination);
+        combinedStream = new MediaStream([...canvasStream.getVideoTracks(), ...dest.stream.getAudioTracks()]);
+        src.start(0);
+      } catch (e) {
+        console.warn("Audio mix fallback:", e);
+      }
+    }
+
+    const rec = new MediaRecorder(combinedStream, { mimeType: mime, videoBitsPerSecond: 4500000 });
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+    const stopped = new Promise((r) => { rec.onstop = r; });
+
+    rec.start(250);
+    const t0 = performance.now();
+    await new Promise((resolve) => {
+      function step() {
+        const elapsed = (performance.now() - t0) / 1000;
+        drawCinemaFrame(elapsed);
+        if (elapsed >= total) resolve();
+        else requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    });
+
+    rec.stop();
+    await stopped;
+    if (audioCtx) audioCtx.close();
+
+    const ext = mime.includes("mp4") ? "mp4" : "webm";
+    const outBlob = new Blob(chunks, { type: mime });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(outBlob);
+    a.download = `${$("drive-episode-slug").value || "safespace_episode"}.${ext}`;
+    a.click();
+    toast(`✅ تم تصدير الفيديو (.${ext}) بالصوت والترجمة بنجاح!`, "ok");
+  }
+
+  function renderThumbnails() {
+    const badge = $("thumb-badge-text").value.trim();
+    const bgSrc = state.thumbBgImage || state.scenes[0]?.imageDataUrl || "";
+    const drawVariant = (canvasId, title, accentHex, styleType) => {
+      const c = $(canvasId);
+      if (!c) return;
+      const ctx = c.getContext("2d");
+      const w = c.width, h = c.height;
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, styleType === "A" ? "#1e1b4b" : "#082f49");
+      g.addColorStop(1, "#020617");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+
+      const paintOverlay = () => {
+        ctx.fillStyle = "rgba(2, 6, 23, 0.56)";
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = accentHex;
+        ctx.lineWidth = 18;
+        ctx.strokeRect(18, 18, w - 36, h - 36);
+        if (badge) {
+          ctx.fillStyle = accentHex;
+          ctx.fillRect(w - 460, 48, 410, 62);
+          ctx.fillStyle = "#020617";
+          ctx.font = "900 32px Cairo, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(badge, w - 255, 90);
+        }
+        ctx.font = "900 104px Cairo, sans-serif";
+        ctx.textAlign = "center";
+        ctx.lineWidth = 18;
+        ctx.strokeStyle = "#020617";
+        ctx.fillStyle = styleType === "A" ? "#fde047" : "#38bdf8";
+        wrapTextCanvas(ctx, title, w / 2, h * 0.62, w - 160, 118);
+      };
+
+      if (bgSrc) {
+        const img = new Image();
+        img.onload = () => { ctx.drawImage(img, 0, 0, w, h); paintOverlay(); };
+        img.src = bgSrc;
+      } else paintOverlay();
+    };
+    drawVariant("thumb-canvas-a", $("thumb-title-a").value, "#f59e0b", "A");
+    drawVariant("thumb-canvas-b", $("thumb-title-b").value, "#38bdf8", "B");
+  }
+
+  // ============================================================================
+  // 10. ANTIGRAVITY AGENT + GOOGLE DRIVE APPS SCRIPT v2.1 SYNC + DIAGNOSTICS
+  // ============================================================================
+  function buildAntigravityPayload(promptText) {
+    const tools = [];
+    if ($("chk-agent-code").checked) tools.push({ type: "code_execution" });
+    if ($("chk-agent-search").checked) tools.push({ type: "google_search" });
+    if ($("chk-agent-url").checked) tools.push({ type: "url_context" });
+
+    const payload = {
+      agent: "antigravity-preview-09-2026",
+      input: promptText,
+      environment: state.agentEnvId || "remote",
+      agent_config: { type: "antigravity", model: normalizeModelId($("agent-model-select").value) },
+      max_total_tokens: Math.max(10000, Number($("agent-max-tokens").value || 80000))
+    };
+    if (tools.length && tools.length < 3) payload.tools = tools;
+    if ($("chk-agent-bg").checked) { payload.background = true; payload.store = true; }
+    return payload;
+  }
+
+  async function runAntigravityAgent() {
+    const prompt = $("agent-prompt-input").value.trim();
+    if (!prompt) return toast("اكتب مهمة للوكيل Antigravity أولاً!", "warn");
+    if (!state.keys.length) return toast("أضف API Key في ⚙️ المفاتيح لتشغيل Antigravity.", "warn");
+
+    const outBox = $("agent-output-box");
+    const statusEl = $("agent-status-text");
+    const cancelBtn = $("btn-agent-cancel");
+    statusEl.textContent = "⏳ جاري تشغيل Antigravity Sandbox...";
+    outBox.textContent = "Connecting to antigravity-preview-09-2026...";
+
+    try {
+      const payload = buildAntigravityPayload(prompt);
+      let resp = await callInteractionsAPI(payload);
+      state.agentActiveInteractionId = resp.id || null;
+      if (resp.environment_id || resp.environment?.id) {
+        state.agentEnvId = resp.environment_id || resp.environment.id;
+        $("agent-env-badge").textContent = `env: ${String(state.agentEnvId).slice(0, 14)}...`;
+      }
+
+      if (payload.background && resp.id && resp.status !== "completed" && resp.status !== "failed") {
+        cancelBtn.classList.remove("hidden");
+        const key = await acquireKey();
+        for (let poll = 0; poll < 90; poll++) {
+          if (!state.agentActiveInteractionId) break;
+          statusEl.textContent = `🔄 قيد التنفيذ في Sandbox (${resp.status || "in_progress"}) #${poll + 1}...`;
+          await sleep(3000);
+          const { res, data } = await geminiFetchJson(`${INTERACTIONS_URL}/${resp.id}`, { method: "GET" }, key);
+          if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+          resp = data;
+          if (["completed", "failed", "cancelled"].includes(resp.status)) break;
+        }
+        cancelBtn.classList.add("hidden");
+      }
+
+      const txt = extractTextFromInteraction(resp) || JSON.stringify(resp, null, 2);
+      state.agentLastOutput = txt;
+      outBox.textContent = txt;
+      statusEl.textContent = `✅ ${resp.status || "completed"}`;
+      state.agentActiveInteractionId = null;
+    } catch (err) {
+      cancelBtn.classList.add("hidden");
+      statusEl.textContent = `❌ ${err.message}`;
+      outBox.textContent = `Error: ${err.message}`;
+    }
+  }
+
+  async function cancelAntigravityAgent() {
+    if (!state.agentActiveInteractionId) return;
+    const id = state.agentActiveInteractionId;
+    state.agentActiveInteractionId = null;
+    const key = await acquireKey();
+    if (key) await geminiFetchJson(`${INTERACTIONS_URL}/${id}/cancel`, { method: "POST", body: "{}" }, key).catch(() => {});
+    $("btn-agent-cancel").classList.add("hidden");
+    $("agent-status-text").textContent = "⏹️ تم الإلغاء";
+  }
+
+  // CORS-Safe Google Apps Script Caller (uses text/plain so NO browser OPTIONS preflight fails!)
+  async function callGasDrive(action, extra = {}) {
+    const url = ($("drive-gas-url").value || DEFAULT_GAS_URL).trim();
+    const pin = $("drive-gas-pin").value.trim();
+    if (!url) throw new Error("أدخل رابط Apps Script (/exec) أولاً");
+    if (!pin) throw new Error("اكتب الرقم السري (PIN) أولاً");
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action,
+        pin,
+        rootFolder: $("drive-root-folder-name").value.trim() || "SafeSpace_Comic_Studio",
+        episodeSlug: $("drive-episode-slug").value.trim() || "SafeSpace_Satire_Ep01",
+        ...extra
+      })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.hint || data.error || data.message || "GAS_ERROR");
+    return data;
+  }
+
+  async function refreshDriveEpisodesList() {
+    if (!state.driveConnected) return toast("فعّل اتصال Apps Script الأول!", "warn");
+    try {
+      const r = await callGasDrive("listEpisodes");
+      const sel = $("drive-episodes-select");
+      const eps = Array.isArray(r.episodes) ? r.episodes : [];
+      if (!eps.length) {
+        sel.innerHTML = `<option value="">— لا توجد حلقات محفوظة بعد —</option>`;
+        return toast("مجلد Drive جاهز، احفظ أول حلقة لتظهر هنا.", "info");
+      }
+      sel.innerHTML = `<option value="">— اختار حلقة من Drive (${eps.length}) —</option>` +
+        eps.map((ep) => `<option value="${escapeHtml(ep.name)}">${escapeHtml(ep.name)}</option>`).join("");
+      toast(`🗂️ تم جلب ${eps.length} حلقة من Google Drive!`, "ok");
+    } catch (e) {
+      toast(`❌ ${e.message}`, "err");
+    }
+  }
+
+  function collectSettingsSnapshot(includeKeys = true) {
+    return {
+      apiKeys: includeKeys ? $("opt-api-keys").value : "",
+      imageModel: $("opt-image-model").value,
+      llmModel: normalizeModelId($("opt-llm-model").value),
+      transcribeModel: normalizeModelId($("opt-transcribe-model").value),
+      chunkMinutes: $("opt-chunk-minutes").value,
+      sceneCount: $("opt-scene-count").value,
+      secPerScene: $("opt-sec-per-scene").value,
+      energyMode: $("opt-energy-mode").value,
+      batchSize: $("opt-batch-size").value,
+      keyPacing: $("opt-key-pacing").value,
+      cast: $("opt-cast").value,
+      brand: $("opt-brand").value,
+      gasUrl: $("drive-gas-url").value || DEFAULT_GAS_URL,
+      gasPin: $("drive-gas-pin").value,
+      rootFolder: $("drive-root-folder-name").value,
+      episodeSlug: $("drive-episode-slug").value,
+      speaker1Name: $("tts-speaker1-name").value,
+      speaker2Name: $("tts-speaker2-name").value,
+      cloudAutoSave: $("chk-cloud-autosave-enabled").checked,
+      cloudSyncKeys: $("chk-cloud-sync-keys").checked
+    };
+  }
+
+  function applySettingsSnapshot(s) {
+    if (!s || typeof s !== "object") return;
+    if (s.apiKeys) $("opt-api-keys").value = s.apiKeys;
+    if (s.imageModel) $("opt-image-model").value = s.imageModel;
+    if (s.llmModel) $("opt-llm-model").value = normalizeModelId(s.llmModel);
+    if (s.transcribeModel) $("opt-transcribe-model").value = normalizeModelId(s.transcribeModel);
+    if (s.chunkMinutes) $("opt-chunk-minutes").value = s.chunkMinutes;
+    if (s.sceneCount) $("opt-scene-count").value = s.sceneCount;
+    if (s.secPerScene) $("opt-sec-per-scene").value = s.secPerScene;
+    if (s.energyMode) $("opt-energy-mode").value = s.energyMode;
+    if (s.batchSize) $("opt-batch-size").value = s.batchSize;
+    if (s.keyPacing !== undefined) $("opt-key-pacing").value = s.keyPacing;
+    if (s.cast) $("opt-cast").value = s.cast;
+    if (s.brand) $("opt-brand").value = s.brand;
+    if (s.gasUrl) $("drive-gas-url").value = s.gasUrl;
+    if (s.gasPin) $("drive-gas-pin").value = s.gasPin;
+    if (s.rootFolder) $("drive-root-folder-name").value = s.rootFolder;
+    if (s.episodeSlug) $("drive-episode-slug").value = s.episodeSlug;
+    if (s.speaker1Name) $("tts-speaker1-name").value = s.speaker1Name;
+    if (s.speaker2Name) $("tts-speaker2-name").value = s.speaker2Name;
+    if (typeof s.cloudAutoSave === "boolean") $("chk-cloud-autosave-enabled").checked = s.cloudAutoSave;
+    if (typeof s.cloudSyncKeys === "boolean") $("chk-cloud-sync-keys").checked = s.cloudSyncKeys;
+    syncKeysFromInput();
+    updateDrivePathPreview();
+  }
+
+  function collectProjectSnapshot() {
+    return {
+      schemaVersion: "safespace_project_2026_v21",
+      updatedAt: new Date().toISOString(),
+      episodeSlug: $("drive-episode-slug").value.trim(),
+      script: $("script-input").value,
+      audioDuration: state.audioDuration,
+      timelineSegments: state.timelineSegments,
+      ttsTurns: state.ttsTurns,
+      ttsCreationJson: state.ttsCreationJson,
+      scenes: state.scenes.map((sc) => ({ ...sc })),
+      thumbs: { a: $("thumb-title-a").value, b: $("thumb-title-b").value, badge: $("thumb-badge-text").value }
+    };
+  }
+
+  function applyProjectSnapshot(p) {
+    if (!p || typeof p !== "object") return;
+    if (p.episodeSlug) $("drive-episode-slug").value = p.episodeSlug;
+    if (typeof p.script === "string") $("script-input").value = p.script;
+    if (p.audioDuration) state.audioDuration = Number(p.audioDuration) || 0;
+    if (Array.isArray(p.timelineSegments)) state.timelineSegments = p.timelineSegments;
+    else if (Array.isArray(p.turns)) {
+      state.timelineSegments = p.turns.map((t) => ({ startSec: t.startSec, endSec: t.endSec, speaker: t.speaker, text: t.text }));
+      state.audioDuration = p.totalDurationSec || state.audioDuration;
+      $("script-input").value = p.turns.map((t) => `${t.speaker}: ${t.text}`).join("\n");
+    }
+    if (Array.isArray(p.ttsTurns) && p.ttsTurns.length) state.ttsTurns = p.ttsTurns;
+    if (Array.isArray(p.scenes)) state.scenes = p.scenes;
+    if (p.thumbs) {
+      if (p.thumbs.a) $("thumb-title-a").value = p.thumbs.a;
+      if (p.thumbs.b) $("thumb-title-b").value = p.thumbs.b;
+      if (p.thumbs.badge) $("thumb-badge-text").value = p.thumbs.badge;
+    }
+    updateScriptWordCount();
+    renderTtsTurns();
+    renderStoryboardGrid();
+    refreshFlowInboxPreview();
+    renderThumbnails();
+    drawCinemaFrame(0);
+    updateDrivePathPreview();
+  }
+
+  function saveLocalNow() {
+    try {
+      localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(collectSettingsSnapshot(true)));
+      const proj = collectProjectSnapshot();
+      try { localStorage.setItem(STORAGE_PROJECT_KEY, JSON.stringify(proj)); }
+      catch {
+        proj.scenes = proj.scenes.map((s) => ({ ...s, imageDataUrl: "" }));
+        localStorage.setItem(STORAGE_PROJECT_KEY, JSON.stringify(proj));
+      }
+      $("cloud-autosave-pill").textContent = "💾 تم الحفظ محلياً";
+    } catch {}
+  }
+
+  function scheduleAutoSave() {
+    saveLocalNow();
+    if (!state.driveConnected || !$("chk-cloud-autosave-enabled").checked) return;
+    if (state.autosaveTimer) clearTimeout(state.autosaveTimer);
+    $("cloud-autosave-pill").textContent = "☁️ جاري الحفظ السحابي...";
+    state.autosaveTimer = setTimeout(async () => {
+      try {
+        await callGasDrive("saveFile", { scope: "root", fileName: "studio_settings_cloud.json", content: collectSettingsSnapshot($("chk-cloud-sync-keys").checked) });
+        await callGasDrive("saveFile", { scope: "episode", fileName: "project_state.json", content: collectProjectSnapshot() });
+        $("cloud-autosave-pill").textContent = `☁️ محفوظ سحابياً (${new Date().toLocaleTimeString("ar-EG")})`;
+      } catch {
+        $("cloud-autosave-pill").textContent = "⚠️ تعذر السحابي (محفوظ محلياً)";
+      }
+    }, 3500);
+  }
+
+  async function runDiagnosticsSuite() {
+    const out = $("diag-log-output");
+    out.textContent = "⏳ Running Dec 2026 Gemini Interactions API Diagnostics...\n";
+    if (!state.keys.length) {
+      out.textContent += "⚠️ No API Key configured. Add a Google AI Studio key in Settings to test live endpoints.\n";
+      return;
+    }
+    const log = (s) => { out.textContent += s + "\n"; };
+
+    try {
+      const llm = normalizeModelId($("opt-llm-model").value);
+      const r1 = await callInteractionsAPI({ model: llm, input: "Reply with exactly: OK_2026" });
+      log(`✅ Text LLM (${llm}): ${extractTextFromInteraction(r1)}`);
+    } catch (e) { log(`❌ Text LLM failed: ${e.message}`); }
+
+    try {
+      const tts = $("tts-model").value;
+      const r2 = await callInteractionsAPI(buildTtsSingleTurnPayload(tts, { speakerSlot: 1, style: "cheerful", text: "Test." }, "Puck", true));
+      const ab = extractMediaFromInteraction(r2, "audio");
+      log(`✅ TTS (${tts}): received ${ab?.data ? ab.data.length + " base64 chars" : "no audio"}`);
+    } catch (e) { log(`❌ TTS failed: ${e.message}`); }
+
+    try {
+      const imgM = $("opt-image-model").value;
+      if (imgM === "google_flow_storyboard") log(`ℹ️ Image Engine set to Google Flow Storyboard (zero API quota).`);
+      else {
+        const r3 = await callInteractionsAPI(buildNanoBananaPayload(imgM, "A small golden star icon on dark navy", "1:1", "1K"));
+        const ib = extractMediaFromInteraction(r3, "image");
+        log(`✅ Image (${imgM}): received ${ib?.data ? ib.data.length + " base64 chars" : "no image"}`);
+      }
+    } catch (e) { log(`❌ Image failed: ${e.message}`); }
+  }
+
+  function downloadTextFile(filename, text, mime = "application/json") {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+    a.download = filename;
+    a.click();
+  }
+
+  function updateDrivePathPreview() {
+    $("drive-folder-preview").textContent = `${$("drive-root-folder-name").value.trim() || "SafeSpace_Comic_Studio"}/${$("drive-episode-slug").value.trim() || "SafeSpace_Satire_Ep01"}`;
+  }
+
+  function updateScriptWordCount() {
+    const wc = ($("script-input").value.trim().match(/\S+/g) || []).length;
+    $("script-word-count").textContent = `${wc} كلمة`;
+  }
+
+  function syncTranscribeConstraintUI() {
+    const isSmart = $("transcribe-mode").value === "smart";
+    const diar = $("chk-transcribe-diarization");
+    const ts = $("chk-transcribe-timestamps");
+    const vocab = $("transcribe-custom-vocab");
+    if (isSmart) {
+      diar.checked = false; diar.disabled = true;
+      ts.checked = false; ts.disabled = true;
+      vocab.disabled = false;
+    } else {
+      diar.disabled = false;
+      ts.disabled = false;
+      vocab.disabled = diar.checked || ts.checked;
+    }
+  }
+
+  // ============================================================================
+  // 11. EVENT WIRING & INITIALIZATION
+  // ============================================================================
+  function initApp() {
+    populateVoiceDropdowns();
+    $("codegs-source-box").value = CODE_GS_TEMPLATE;
+
+    try {
+      const savedSet = JSON.parse(localStorage.getItem(STORAGE_SETTINGS_KEY) || "null");
+      if (savedSet) applySettingsSnapshot(savedSet);
+      const savedProj = JSON.parse(localStorage.getItem(STORAGE_PROJECT_KEY) || "null");
+      if (savedProj) applyProjectSnapshot(savedProj);
+    } catch {}
+
+    if (!$("drive-gas-url").value.trim()) $("drive-gas-url").value = DEFAULT_GAS_URL;
+
+    renderTtsTurns();
+    renderStoryboardGrid();
+    refreshFlowInboxPreview();
+    renderThumbnails();
+    drawCinemaFrame(0);
+    syncTranscribeConstraintUI();
+    updateKeyBadges();
+
+    // Window Tabs
+    document.querySelectorAll(".main-win-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const target = tab.dataset.mainWin;
+        document.querySelectorAll(".main-win-panel").forEach((p) => p.classList.toggle("hidden", p.id !== `win-${target}`));
+        document.querySelectorAll(".main-win-tab").forEach((t) => {
+          const active = t === tab;
+          t.className = `main-win-tab px-4 py-2 rounded-xl border transition ${active ? "font-black bg-amber-500/20 border-amber-400 text-amber-200 shadow" : "font-bold bg-slate-900 border-slate-700 text-slate-300 hover:border-sky-400"}`;
+        });
+      });
+    });
+
+    // Drawers & Modals
+    $("btn-toggle-settings").onclick = () => $("settings-drawer").classList.toggle("hidden");
+    $("btn-close-settings").onclick = () => $("settings-drawer").classList.add("hidden");
+    $("btn-toggle-drive").onclick = () => $("drive-drawer").classList.toggle("hidden");
+    $("btn-close-drive").onclick = () => $("drive-drawer").classList.add("hidden");
+    $("btn-open-ref-modal").onclick = () => { renderDiagKeyTable(); $("ref-modal").classList.remove("hidden"); };
+    $("btn-close-ref-modal").onclick = () => $("ref-modal").classList.add("hidden");
+    $("btn-open-voice-design").onclick = () => $("voice-design-modal").classList.remove("hidden");
+    $("btn-close-voice-design").onclick = () => $("voice-design-modal").classList.add("hidden");
+
+    // 429 Hot-Swap Banner
+    $("btn-dismiss-hotswap").onclick = () => $("quota-hotswap-banner").classList.add("hidden");
+    $("btn-hotswap-activate").onclick = () => {
+      const nk = $("hotswap-key-input").value.trim();
+      if (nk.length < 15) return toast("الصق مفتاحاً صحيحاً (AIzaSy...).", "warn");
+      $("opt-api-keys").value = nk + "\n" + $("opt-api-keys").value;
+      $("hotswap-key-input").value = "";
+      syncKeysFromInput();
+      $("quota-hotswap-banner").classList.add("hidden");
+      toast("⚡ تم تفعيل المفتاح الجديد فوراً!", "ok");
+      scheduleAutoSave();
+    };
+    $("btn-hotswap-switch-flow").onclick = () => {
+      $("opt-image-model").value = "google_flow_storyboard";
+      $("quota-hotswap-banner").classList.add("hidden");
+      toast("🎬 تم التحويل إلى وضع Google Flow (صفر كوتا 429)!", "ok");
+      scheduleAutoSave();
+    };
+
+    // Settings Auto-Save
+    ["opt-api-keys", "opt-image-model", "opt-llm-model", "opt-transcribe-model", "opt-chunk-minutes", "opt-scene-count", "opt-sec-per-scene", "opt-energy-mode", "opt-batch-size", "opt-key-pacing", "opt-cast", "opt-brand", "drive-gas-url", "drive-gas-pin", "drive-root-folder-name", "drive-episode-slug", "chk-cloud-autosave-enabled", "chk-cloud-sync-keys"].forEach((id) => {
+      $(id)?.addEventListener("change", () => { syncKeysFromInput(); updateDrivePathPreview(); scheduleAutoSave(); });
+    });
+    ["tts-speaker1-name", "tts-speaker2-name"].forEach((id) => {
+      $(id)?.addEventListener("input", () => { renderTtsTurns(); scheduleAutoSave(); });
+    });
+
+    $("btn-clear-saved-local").onclick = () => {
+      localStorage.removeItem(STORAGE_SETTINGS_KEY);
+      localStorage.removeItem(STORAGE_PROJECT_KEY);
+      toast("🧹 تم تصفير الحفظ المحلي.", "info");
+    };
+
+    // Diagnostics
+    $("btn-quick-test-api").onclick = () => { $("ref-modal").classList.remove("hidden"); runDiagnosticsSuite(); };
+    $("btn-modal-run-diag").onclick = runDiagnosticsSuite;
+
+    // Audio Upload & Transcribe
+    $("transcribe-mode").onchange = syncTranscribeConstraintUI;
+    $("chk-transcribe-diarization").onchange = syncTranscribeConstraintUI;
+    $("chk-transcribe-timestamps").onchange = syncTranscribeConstraintUI;
+
+    $("audio-file-input").onchange = (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
+      state.audioBlob = f;
+      state.audioUrl = URL.createObjectURL(f);
+      state.audioSourceType = "upload";
+      const player = $("main-audio-player");
+      player.src = state.audioUrl;
+      player.onloadedmetadata = () => {
+        state.audioDuration = player.duration || 0;
+        $("audio-meta-badge").textContent = `${f.name} (${fmtTime(state.audioDuration)})`;
+      };
+      toast("📁 تم تحميل الملف الصوتي! اضغط «تقطيع 16kHz وتفريغ الصوت بالتوقيت».", "ok");
+    };
+
+    $("btn-run-transcribe").onclick = runAudioTranscription;
+    $("btn-load-demo-script").onclick = () => {
+      $("script-input").value = DEMO_SCRIPT;
+      state.timelineSegments = [];
+      updateScriptWordCount();
+      toast("✨ تم تحميل حلقة تجريبية ساخرة!", "ok");
+    };
+    $("script-input").oninput = () => { updateScriptWordCount(); scheduleAutoSave(); };
+    $("btn-generate-storyboard").onclick = generateDynamicStoryboard;
+    $("btn-add-scene").onclick = () => {
+      const lastEnd = state.scenes.length ? state.scenes[state.scenes.length - 1].endSec : 0;
+      const n = state.scenes.length + 1;
+      state.scenes.push({
+        id: `sc_${Date.now()}`,
+        startSec: lastEnd,
+        endSec: lastEnd + 6,
+        speaker: getSpeakerName(n % 2 === 0 ? 2 : 1),
+        captionAr: `مشهد جديد #${n}`,
+        visualCue: "",
+        flowPrompt: `${$("opt-cast").value.trim()}. New comedic scene #${n}, no text.`,
+        cameraMotion: "zoom_in",
+        imageDataUrl: createPlaceholderComicCard(n, `مشهد جديد #${n}`, "Safe Space"),
+        interactionId: ""
+      });
+      renderStoryboardGrid();
+      refreshFlowInboxPreview();
+      scheduleAutoSave();
+    };
+    $("btn-send-script-to-tts").onclick = () => {
+      const lines = $("script-input").value.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+      if (!lines.length) return toast("اكتب سكريبت أولاً!", "warn");
+      const spk2Lower = getSpeakerName(2).toLowerCase();
+      state.ttsTurns = lines.map((line, i) => {
+        const m = line.match(/^([^:：]{1,22})[:：]\s*(.+)$/);
+        const spkRaw = (m ? m[1].trim() : "").toLowerCase();
+        const isSpk2 = spkRaw.includes("روح") || spkRaw.includes("rooh") || (spk2Lower && spkRaw.includes(spk2Lower)) || spkRaw.includes("2") || (!spkRaw && i % 2 === 1);
+        return {
+          speakerSlot: isSpk2 ? 2 : 1,
+          style: isSpk2 ? "cheerful, amused, light sarcasm" : "warm, witty, playful comedic timing",
+          text: m ? m[2].trim() : line
+        };
+      });
+      renderTtsTurns();
+      document.querySelector('[data-main-win="tts"]').click();
+      toast(`🎙️ تم تحويل ${state.ttsTurns.length} سطر إلى استوديو Gemini 3.8 TTS!`, "ok");
+    };
+
+    // Storyboard & Flow Buttons
+    $("btn-gen-all-images").onclick = generateAllSceneImages;
+    $("btn-export-flow-pack").onclick = exportOrPushFlowPack;
+    $("btn-fetch-drive-flow-images").onclick = fetchFlowImagesFromDrive;
+    $("btn-flow-pull-drive-win3").onclick = fetchFlowImagesFromDrive;
+
+    $("input-bulk-flow-images").onchange = async (e) => {
+      const files = [...(e.target.files || [])];
+      if (!files.length) return;
+      files.sort((a, b) => extractSceneIndexFromFilename(a.name, 999) - extractSceneIndexFromFilename(b.name, 999));
+      let count = 0;
+      for (let i = 0; i < files.length; i++) {
+        const targetIdx = extractSceneIndexFromFilename(files[i].name, i);
+        if (state.scenes[targetIdx]) {
+          state.scenes[targetIdx].imageDataUrl = await fileToDataUrl(files[i]);
+          state.cinemaImgCache.delete(state.scenes[targetIdx].id);
+          count++;
+        }
+      }
+      renderStoryboardGrid();
+      renderThumbnails();
+      drawCinemaFrame(0);
+      toast(`✅ تم استيراد وربط ${count} صورة من Flow محلياً!`, "ok");
+      scheduleAutoSave();
+    };
+
+    // Cinema (with Seekable Timeline!) & Thumbnails
+    $("opt-aspect-ratio").onchange = () => { drawCinemaFrame(state.cinemaVirtualTime); refreshFlowInboxPreview(); };
+    $("btn-cinema-play").onclick = toggleCinemaPlay;
+    $("btn-cinema-restart").onclick = () => {
+      state.cinemaVirtualTime = 0;
+      if (state.audioBlob) $("main-audio-player").currentTime = 0;
+      drawCinemaFrame(0);
+    };
+    $("cinema-timeline-bar").onclick = (e) => {
+      if (!state.scenes.length) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      // Support RTL direction naturally (bar fills from right to left)
+      const isRtl = getComputedStyle(e.currentTarget).direction === "rtl";
+      const ratio = isRtl
+        ? Math.max(0, Math.min(1, (rect.right - e.clientX) / rect.width))
+        : Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const targetSec = ratio * getTotalTimelineDuration();
+      state.cinemaVirtualTime = targetSec;
+      if (state.audioBlob) $("main-audio-player").currentTime = targetSec;
+      drawCinemaFrame(targetSec);
+    };
+    $("btn-export-webm").onclick = exportCinemaWebmVideo;
+    $("btn-render-thumbs").onclick = renderThumbnails;
+    ["thumb-title-a", "thumb-title-b", "thumb-badge-text"].forEach((id) => { $(id).oninput = renderThumbnails; });
+    $("btn-dl-thumb-a").onclick = () => { const a = document.createElement("a"); a.href = $("thumb-canvas-a").toDataURL("image/png"); a.download = "thumbnail_A.png"; a.click(); };
+    $("btn-dl-thumb-b").onclick = () => { const a = document.createElement("a"); a.href = $("thumb-canvas-b").toDataURL("image/png"); a.download = "thumbnail_B.png"; a.click(); };
+    $("btn-thumb-ai-bg").onclick = async () => {
+      const imgModel = $("opt-image-model").value === "google_flow_storyboard" ? "gemini-nano-banana-2.1" : $("opt-image-model").value;
+      if (!state.keys.length) return toast("أضف API Key لتوليد خلفية الثامب نيل عبر Nano Banana 2.1.", "warn");
+      try {
+        toast("🍌 جاري توليد خلفية ثامب نيل يوتيوب...", "info");
+        const resp = await callInteractionsAPI(buildNanoBananaPayload(imgModel, `${$("opt-cast").value}. Expressive dramatic YouTube thumbnail composition, shocked funny faces, vibrant high contrast, NO text.`, "16:9", "1K"));
+        const ib = extractMediaFromInteraction(resp, "image");
+        if (!ib?.data) throw new Error("No image returned");
+        state.thumbBgImage = `data:${ib.mime_type || "image/png"};base64,${ib.data}`;
+        renderThumbnails();
+        toast("✅ تم تحديث خلفية الثامب نيل المزدوج!", "ok");
+      } catch (e) { toast(`❌ ${e.message}`, "err"); }
+    };
+
+    // TTS Studio Controls
+    document.querySelectorAll(".tts-tag-btn").forEach((btn) => {
+      btn.onclick = () => {
+        const t = state.ttsTurns[state.activeTurnIdx];
+        if (!t) return;
+        t.text = `${t.text} ${btn.dataset.ttsTag}`.trim();
+        renderTtsTurns();
+      };
+    });
+    document.querySelectorAll(".tts-style-btn").forEach((btn) => {
+      btn.onclick = () => {
+        const t = state.ttsTurns[state.activeTurnIdx];
+        if (!t) return;
+        t.style = btn.dataset.stylePreset;
+        renderTtsTurns();
+      };
+    });
+    $("btn-tts-add-turn").onclick = () => {
+      state.ttsTurns.push({ speakerSlot: state.ttsTurns.length % 2 === 0 ? 1 : 2, style: "warm, conversational", text: "" });
+      state.activeTurnIdx = state.ttsTurns.length - 1;
+      renderTtsTurns();
+    };
+    $("btn-tts-import-storyboard").onclick = () => $("btn-send-script-to-tts").click();
+    $("btn-tts-fetch-library").onclick = fetchExtendedVoicesLibrary;
+    $("btn-tts-synthesize").onclick = synthesizeTtsStudio;
+    $("btn-tts-save-drive").onclick = saveTtsAudioToDrive;
+    $("btn-tts-download-wav").onclick = () => {
+      if (!state.ttsUrl) return;
+      const a = document.createElement("a");
+      a.href = state.ttsUrl;
+      a.download = `${$("drive-episode-slug").value || "safespace"}_3.8_tts.wav`;
+      a.click();
+    };
+    $("btn-tts-download-json").onclick = () => {
+      if (!state.ttsCreationJson) return;
+      downloadTextFile(`${$("drive-episode-slug").value || "safespace"}_creation_timeline.json`, JSON.stringify(state.ttsCreationJson, null, 2));
+    };
+    $("btn-tts-send-to-video").onclick = () => {
+      if (!state.ttsBlob || !state.ttsCreationJson) return;
+      state.audioBlob = state.ttsBlob;
+      state.audioUrl = state.ttsUrl;
+      state.audioSourceType = "tts";
+      state.audioDuration = state.ttsCreationJson.totalDurationSec;
+      state.timelineSegments = state.ttsCreationJson.turns.map((t) => ({
+        startSec: t.startSec, endSec: t.endSec, speaker: t.speaker, text: t.text
+      }));
+      $("main-audio-player").src = state.audioUrl;
+      $("audio-meta-badge").textContent = `Gemini 3.8 TTS (${fmtTime(state.audioDuration)})`;
+      $("timeline-sync-pill").textContent = `⏱️ توقيت دقيق من Gemini 3.8 TTS: ${state.timelineSegments.length} أدوار (${fmtTime(state.audioDuration)})!`;
+      $("script-input").value = state.timelineSegments.map((s) => `${s.speaker}: ${s.text}`).join("\n");
+      updateScriptWordCount();
+      document.querySelector('[data-main-win="video"]').click();
+      toast("🎬 تم إرسال الصوت + التوقيت الدقيق لاستوديو الفيديو! اضغط «إخراج ستوري بورد ذكي» الآن.", "ok");
+    };
+
+    // Voice Design Modal
+    $("btn-vd-create").onclick = createDesignedOrRemixedVoice;
+    $("btn-vd-assign-1").onclick = () => { $("tts-custom-voice-1").value = state.lastCreatedVoiceId; $("voice-design-modal").classList.add("hidden"); toast("تم تعيين الصوت للمتحدث 1!", "ok"); };
+    $("btn-vd-assign-2").onclick = () => { $("tts-custom-voice-2").value = state.lastCreatedVoiceId; $("voice-design-modal").classList.add("hidden"); toast("تم تعيين الصوت للمتحدث 2!", "ok"); };
+
+    // Antigravity & Flow_Inbox Window 3
+    $("btn-agent-run").onclick = runAntigravityAgent;
+    $("btn-agent-cancel").onclick = cancelAntigravityAgent;
+    $("btn-agent-reset").onclick = () => { state.agentEnvId = null; $("agent-env-badge").textContent = "env: remote (جديد)"; toast("🔄 تم تصفير جلسة Sandbox.", "info"); };
+    $("btn-agent-copy-to-script").onclick = () => {
+      if (!state.agentLastOutput) return toast("لا يوجد ناتج بعد.", "warn");
+      $("script-input").value = state.agentLastOutput;
+      updateScriptWordCount();
+      document.querySelector('[data-main-win="video"]').click();
+      toast("📋 تم نسخ ناتج Antigravity إلى السكريبت!", "ok");
+    };
+    $("btn-flow-refresh").onclick = refreshFlowInboxPreview;
+    $("btn-flow-copy-txt").onclick = () => { navigator.clipboard?.writeText($("flow-inbox-preview").value); toast("📋 تم نسخ برومبتات Flow!", "ok"); };
+    $("btn-flow-push-drive").onclick = exportOrPushFlowPack;
+    $("btn-copy-codegs").onclick = () => { navigator.clipboard?.writeText($("codegs-source-box").value); toast("📋 تم نسخ Code.gs v2.1!", "ok"); };
+
+    // Google Drive Apps Script Drawer Controls
+    $("btn-drive-connect-gas").onclick = async () => {
+      try {
+        const res = await callGasDrive("ping");
+        state.driveConnected = true;
+        $("drive-status-pill").textContent = `✅ متصل (${res.rootFolderName} • v${res.version || "2.1"})`;
+        toast(`🚀 تم الاتصال بـ Google Drive بنجاح (${res.rootFolderName})!`, "ok");
+        refreshDriveEpisodesList();
+        scheduleAutoSave();
+      } catch (err) {
+        state.driveConnected = false;
+        $("drive-status-pill").textContent = "❌ فشل الاتصال";
+        toast(`❌ فشل Apps Script: ${err.message}`, "err");
+      }
+    };
+    $("btn-drive-refresh-episodes").onclick = refreshDriveEpisodesList;
+    $("drive-episodes-select").onchange = async (e) => {
+      const slug = e.target.value;
+      if (!slug) return;
+      $("drive-episode-slug").value = slug;
+      updateDrivePathPreview();
+      try {
+        const r = await callGasDrive("loadFile", { scope: "episode", fileName: "project_state.json" });
+        applyProjectSnapshot(JSON.parse(r.content));
+        toast(`📂 تم فتح الحلقة «${slug}» من Drive!`, "ok");
+      } catch {
+        toast(`تم اختيار مجلد «${slug}» (لا يوجد project_state.json بعد).`, "info");
+      }
+    };
+    $("btn-cloud-push-settings").onclick = async () => {
+      try {
+        await callGasDrive("saveFile", { scope: "root", fileName: "studio_settings_cloud.json", content: collectSettingsSnapshot($("chk-cloud-sync-keys").checked) });
+        toast("⬆️ تم رفع الإعدادات إلى Google Drive!", "ok");
+      } catch (e) { toast(`❌ ${e.message}`, "err"); }
+    };
+    $("btn-cloud-pull-settings").onclick = async () => {
+      try {
+        const r = await callGasDrive("loadFile", { scope: "root", fileName: "studio_settings_cloud.json" });
+        applySettingsSnapshot(JSON.parse(r.content));
+        toast("⬇️ تم استعادة الإعدادات من Google Drive!", "ok");
+      } catch (e) { toast(`❌ ${e.message}`, "err"); }
+    };
+    $("btn-drive-save-project").onclick = async () => {
+      try {
+        await callGasDrive("saveFile", { scope: "episode", fileName: "project_state.json", content: collectProjectSnapshot() });
+        toast("💾 تم حفظ المشروع كاملاً على Google Drive!", "ok");
+        refreshDriveEpisodesList();
+      } catch (e) { toast(`❌ ${e.message}`, "err"); }
+    };
+    $("btn-drive-load-project").onclick = async () => {
+      try {
+        const r = await callGasDrive("loadFile", { scope: "episode", fileName: "project_state.json" });
+        applyProjectSnapshot(JSON.parse(r.content));
+        toast("📂 تم استرجاع المشروع من Google Drive!", "ok");
+      } catch (e) { toast(`❌ ${e.message}`, "err"); }
+    };
+    $("btn-export-local-json").onclick = () => {
+      downloadTextFile(`${$("drive-episode-slug").value || "safespace"}_project.json`, JSON.stringify(collectProjectSnapshot(), null, 2));
+      toast("⬇️ تم تصدير ملف المشروع JSON!", "ok");
+    };
+    $("input-import-local-json").onchange = async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        applyProjectSnapshot(JSON.parse(await f.text()));
+        toast("⬆️ تم استيراد JSON (Project أو TTS Creation Timeline) بنجاح!", "ok");
+      } catch (err) { toast(`❌ ملف JSON غير صالح: ${err.message}`, "err"); }
+    };
+
+    // Auto-reconnect GAS on startup if URL + PIN already saved in browser
+    if ($("drive-gas-url").value.trim() && $("drive-gas-pin").value.trim()) {
+      callGasDrive("ping").then((r) => {
+        state.driveConnected = true;
+        $("drive-status-pill").textContent = `✅ متصل تلقائياً (${r.rootFolderName})`;
+        refreshDriveEpisodesList();
+      }).catch(() => {});
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", initApp);
+})();
+</script>
+</body>
+</html>
