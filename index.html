@@ -536,7 +536,6 @@
       </div>
     </section>
 
-
 <!-- WINDOW 2: GEMINI 3.8 TTS AUDIO STUDIO -->
     <section id="win-tts" class="main-win-panel hidden space-y-4">
       <div class="glass rounded-2xl p-4 sm:p-5 space-y-4">
@@ -1673,6 +1672,13 @@
           const st = state.keyModelHealth.get(kmId(k, curModel));
           const rem = st ? Math.max(0, Math.ceil(((st.until || 0) - now) / 1000)) : 0;
           const badge = rem > 0 ? (st.status === "exhausted" ? `<span class="text-rose-300">DAILY QUOTA (${Math.ceil(rem / 60)}m)</span>` : `<span class="text-amber-300">Cooldown ${rem}s</span>`) : `<span class="text-emerald-300">READY</span>`;
+          return `<div class="flex justify-between py-0.5 border-b border-slate-800/60"><span>${esc(maskKey(k, i))}</span><span>${badge} | 429s: ${st?.hits429 || 0}</span></div>`;
+        }).join("");
+      }
+    }
+    updateDynUI();
+  }
+
   async function acquireKey(model = "*", { signal = null, forceNext = false, maxWaitMs = 68000, minPaceMs = 0 } = {}) {
     syncKeys();
     const pool = getActivePoolKeys();
@@ -1892,6 +1898,17 @@
           addLog(`❌ ${m}: ${lastErr.message}`, "err");
           demoteModel(m, `HTTP ${res.status}`);
           break;
+        }
+
+        const txt = getGcText(data);
+        if (!txt) { lastErr = new Error(`Empty response from ${m}`); break; }
+        recordKeySuccess(key, m);
+        return { text: txt, modelUsed: m, thinkingUsed: lvl, route: "generateContent" };
+      }
+    }
+    throw lastErr || new Error("ALL_LLM_MODELS_FAILED");
+  }
+
   // High-Precision Multimodal Vision Caller (Interactions API Primary + 16K Token Cap + Smart RPM Cooldown Recovery)
   async function callVisionLlm({ parts, jsonSchema, model = null, thinkingLevel = "LOW", signal = null, timeoutMs = 85000, minPaceMs = 0 }) {
     const base = normVisionModel(model || getVal("opt-vision-model", "gemini-4-hydrogen"));
@@ -2021,6 +2038,7 @@
     }
     throw lastErr || new Error("INTERACTIONS_FAILED");
   }
+
 // ===========================================================================
   // 6. AUDIO ENCODING & GEMINI 3.5 TRANSCRIBE
   // ===========================================================================
@@ -2364,6 +2382,24 @@
       p[0] = i; let j0 = 0;
       const minv = new Float64Array(n + 1).fill(INF), used = new Uint8Array(n + 1);
       do {
+        used[j0] = 1; const i0 = p[j0]; let delta = INF, j1 = 0;
+        for (let j = 1; j <= n; j++) {
+          if (used[j]) continue;
+          const sc = (i0 - 1 < rows && j - 1 < cols) ? (scoreMatrix[i0 - 1][j - 1] || 0) : 0;
+          const cur = (1000 - sc) - u[i0] - v[j];
+          if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+          if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+        }
+        for (let j = 0; j <= n; j++) { if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta; }
+        j0 = j1;
+      } while (p[j0] !== 0);
+      do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0 !== 0);
+    }
+    const assign = new Int32Array(rows).fill(-1);
+    for (let j = 1; j <= n; j++) if (p[j] > 0 && p[j] <= rows && j <= cols) assign[p[j] - 1] = j - 1;
+    return assign;
+  }
+
   // Stage 1 Helper: Extract structured Visual Cards (10 token-optimal 384px images/batch + 0-quota cache!)
   async function extractVisualCards(realPool, targetIndices, visionModel, signal) {
     const cardSchema = {
