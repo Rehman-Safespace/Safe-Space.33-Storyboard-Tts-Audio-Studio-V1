@@ -1762,7 +1762,7 @@ async function generateDynamicStoryboard() {
       return;
     }
 
-    // الوضع الذكي بالـ API — إظهار وحفظ تدريجي (Progressive Live Rendering) بعد كل دفعة!
+    // الوضع الذكي بالـ API — عرض وحفظ فوري بعد كل دفعة
     const llmModel = normalizeModelId($("opt-llm-model").value);
     const batchMax = 12;
     const totalBatches = Math.ceil(windows.length / batchMax);
@@ -1774,14 +1774,14 @@ async function generateDynamicStoryboard() {
       btn.disabled = true;
       btn.textContent = `⏳ جاري الإخراج (0 / ${windows.length} مشهد)...`;
     }
-    toast(`🎬 بدأ إخراج ${windows.length} مشهد على ${totalBatches} دفعات — هتظهرلك هنا في قسم (2) أول بأول!`, "info");
+    toast(`🎬 بدأ إخراج ${windows.length} مشهد على ${totalBatches} دفعات — هتظهرلك هنا أول بأول!`, "info");
     $("storyboard-grid")?.scrollIntoView({ behavior: "smooth", block: "start" });
 
     try {
       for (let start = 0; start < windows.length; start += batchMax) {
         const batchNum = Math.floor(start / batchMax) + 1;
         const slice = windows.slice(start, start + batchMax);
-        if (btn) btn.textContent = `⏳ دفعة ${batchNum}/${totalBatches} (${allGenerated.length}/${windows.length} مشهد جاهز)...`;
+        if (btn) btn.textContent = `⏳ دفعة ${batchNum}/${totalBatches} (${allGenerated.length}/${windows.length} مشهد)...`;
 
         const prompt = `You are the Director & Google Flow Prompt Architect for "Safe Space" satirical 3D comic studio.
 CAST LOCK (keep characters visually consistent in EVERY flowPrompt):
@@ -1792,7 +1792,67 @@ TASK: For each time-locked dialogue window below, design a hilarious, visually l
 - Preserve exact startSec and endSec from each window.
 - captionAr: crisp short on-screen subtitle (same language as spoken text, max 14 words).
 - visualCue: short description of visual gag / props / character expression.
-- flowPrompt: rich English prompt ready for Google Flow & Nano Banana 2.1 (include Cast Lock details, camera angle, comedic visual m
+- flowPrompt: rich English prompt ready for Google Flow & Nano Banana 2.1 (include Cast Lock details, camera angle, comedic visual metaphor matching the spoken words, studio lighting, "no text in image").
+
+WINDOWS:
+${JSON.stringify(slice, null, 2)}`;
+
+        const resp = await callInteractionsAPI({
+          model: llmModel,
+          input: prompt,
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+            schema: buildStoryboardJsonSchema()
+          }
+        });
+
+        const parsed = JSON.parse(extractTextFromInteraction(resp));
+        const batchScenes = Array.isArray(parsed?.scenes) ? parsed.scenes : [];
+        batchScenes.forEach((sc, idx) => {
+          const fallbackWin = slice[idx] || slice[0];
+          allGenerated.push({
+            id: `sc_${allGenerated.length + 1}`,
+            startSec: Number(sc.startSec ?? fallbackWin.startSec),
+            endSec: Number(sc.endSec ?? fallbackWin.endSec),
+            speaker: sc.speaker || fallbackWin.speaker,
+            captionAr: sc.captionAr || fallbackWin.spokenText.slice(0, 80),
+            visualCue: sc.visualCue || "",
+            flowPrompt: sc.flowPrompt || `${castLock}. ${sc.visualCue || ""}`,
+            cameraMotion: sc.cameraMotion || "zoom_in",
+            imageDataUrl: createPlaceholderComicCard(allGenerated.length + 1, sc.captionAr || "", sc.speaker || ""),
+            interactionId: ""
+          });
+        });
+
+        state.scenes = [...allGenerated];
+        renderStoryboardGrid();
+        refreshFlowInboxPreview();
+        if (batchNum === 1) {
+          renderThumbnails();
+          drawCinemaFrame(0);
+        }
+        scheduleAutoSave();
+      }
+
+      toast(`✅ اكتمل إخراج كل الـ ${state.scenes.length} مشهد بنجاح!`, "ok");
+    } catch (err) {
+      if (allGenerated.length > 0) {
+        state.scenes = [...allGenerated];
+        renderStoryboardGrid();
+        refreshFlowInboxPreview();
+        scheduleAutoSave();
+        toast(`⚠️ توقف الإخراج عند المشهد ${allGenerated.length}/${windows.length} (${err.message}) — تم حفظ كل المشاهد اللي خلصت!`, "warn");
+      } else {
+        toast(`❌ خطأ في إخراج الستوري بورد: ${err.message}`, "err");
+      }
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origBtnText || "🎬 إخراج ستوري بورد ذكي متزامن مع الكلام";
+      }
+    }
+  }
   function createPlaceholderComicCard(num, caption, speaker) {
     const c = document.createElement("canvas");
     c.width = 640; c.height = 360;
