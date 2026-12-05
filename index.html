@@ -412,3 +412,282 @@
         </div>
       </div>
     </section>
+<!-- WINDOW 2: GEMINI 3.8 TTS AUDIO STUDIO (ZERO RIFF CLICK + VOICE DESIGN + LIBRARY) -->
+    <section id="win-tts" class="main-win-panel hidden space-y-4">
+      <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-black text-sky-300">🎙️ استوديو الصوت — Gemini 3.8 Flash TTS (عربي / إنجليزي • بدون RIFF Click)</h2>
+            <p class="text-[11px] text-slate-400">قواعد ديسمبر 2026: الأداء المستمر في <code>speech_metadata.style</code> مختصر بالإنجليزي + الوسوم اللحظية <code>&lt;laugh&gt;</code> بالإنجليزي حتى مع النص العربي + دمج خام <code>audio/l16</code> + <code>creation_timeline.json</code>.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button id="btn-tts-import-storyboard" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 font-bold">⬅️ استيراد من السكريبت</button>
+            <button id="btn-tts-fetch-library" type="button" class="px-3 py-1.5 rounded-xl bg-sky-600/80 hover:bg-sky-500 text-white font-bold">📚 جلب مكتبة الأصوات (API)</button>
+            <button id="btn-open-voice-design" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-600/80 hover:bg-emerald-500 text-white font-bold">✨ تصميم / ريمكس صوت</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div>
+            <label class="block text-slate-300 mb-1 font-semibold">🤖 موديل الصوت (3.8 Flagship):</label>
+            <select id="tts-model" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-2 text-slate-100">
+              <option value="gemini-3.8-flash-tts" selected>🌟 Gemini 3.8 Flash TTS (استوديو • 130+ لغة)</option>
+              <option value="gemini-3.8-flash-lite-tts">⚡ Gemini 3.8 Flash-Lite TTS (سريع • 101 لغة)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1 font-semibold">🎭 وضع التوليد (Zero RIFF Click):</label>
+            <select id="tts-synth-mode" class="w-full rounded-xl bg-slate-900 border border-sky-500/40 px-2.5 py-2 text-sky-100 font-bold">
+              <option value="concat_l16" selected>🔗 دمج كل دور خام audio/l16 (توقيت دقيق + أصوات مخصصة + بلا تداخل)</option>
+              <option value="multi_prebuilt">👥 حوار متحدثين بطلب واحد (أصوات جاهزة + |تفاعل|)</option>
+              <option value="single">🎤 متحدث واحد (طلب واحد)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1 font-semibold">🗣️ صوت المتحدث 1:</label>
+            <select id="tts-voice-1" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-2 text-amber-200 font-mono"></select>
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1 font-semibold">🗣️ صوت المتحدث 2:</label>
+            <select id="tts-voice-2" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-2 text-emerald-200 font-mono"></select>
+          </div>
+        </div>
+
+        <!-- Custom Speaker Names + Custom Voice IDs + Language & Silence Gap -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-1">اسم المتحدث 1:</label>
+            <input id="tts-speaker1-name" type="text" value="Rayhan" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-1.5 font-bold text-amber-200" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">اسم المتحدث 2:</label>
+            <input id="tts-speaker2-name" type="text" value="Rooh" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-1.5 font-bold text-emerald-200" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">صوت مخصص 1 (<code>voice_...</code>):</label>
+            <input id="tts-custom-voice-1" type="text" dir="ltr" placeholder="اختياري..." class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-1.5 font-mono text-amber-100" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">صوت مخصص 2 (<code>voice_...</code>):</label>
+            <input id="tts-custom-voice-2" type="text" dir="ltr" placeholder="اختياري..." class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-1.5 font-mono text-emerald-100" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">لغة الحوار:</label>
+            <select id="tts-lang-mode" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2 py-1.5 text-slate-100">
+              <option value="ar-EG" selected>🇪🇬 عربي مصري (ar-EG)</option>
+              <option value="ar-SA">🇸🇦 عربي فصحى / خليجي</option>
+              <option value="en-US">🇺🇸 English (US/UK)</option>
+              <option value="mixed">🌐 مختلط عربي + إنجليزي</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">صمت بين الأدوار (ms):</label>
+            <input id="tts-gap-ms" type="number" min="0" max="2000" step="50" value="250" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-1.5 font-mono text-sky-200" />
+          </div>
+        </div>
+
+        <!-- VALIDATED DEC 2026 Inline Vocal Tags (MUST stay in English!) + Concise Style Presets -->
+        <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-2.5 space-y-2 text-[11px]">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="font-bold text-amber-300 ml-1">وسوم لحظية معتمدة (تُكتب بالإنجليزي دائماً):</span>
+            <button type="button" data-tts-tag="<laugh>" class="tts-tag-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 text-amber-200 font-mono">&lt;laugh&gt;</button>
+            <button type="button" data-tts-tag="<chuckle>" class="tts-tag-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 text-amber-200 font-mono">&lt;chuckle&gt;</button>
+            <button type="button" data-tts-tag="<snicker>" class="tts-tag-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 text-amber-200 font-mono">&lt;snicker&gt;</button>
+            <button type="button" data-tts-tag="<sigh>" class="tts-tag-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-sky-200 font-mono">&lt;sigh&gt;</button>
+            <button type="button" data-tts-tag="<gasp>" class="tts-tag-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-sky-200 font-mono">&lt;gasp&gt;</button>
+            <button type="button" data-tts-tag="<cough>" class="tts-tag-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-sky-200 font-mono">&lt;cough&gt;</button>
+            <button type="button" data-tts-tag="<breath>" class="tts-tag-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-sky-200 font-mono">&lt;breath&gt;</button>
+            <button type="button" data-tts-tag="<throat-clearing>" class="tts-tag-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-sky-200 font-mono">&lt;throat-clearing&gt;</button>
+            <button type="button" data-tts-tag="<short pause>" class="tts-tag-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-emerald-500/20 text-emerald-200 font-mono">&lt;short pause&gt;</button>
+            <button type="button" data-tts-tag="<long pause>" class="tts-tag-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-emerald-500/20 text-emerald-200 font-mono">&lt;long pause&gt;</button>
+            <button type="button" data-tts-tag="|أيوه صح|" class="tts-tag-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-rose-200 font-mono" title="تفاعل متداخل في وضع المتحدثين">|تفاعل متداخل|</button>
+            <button type="button" data-tts-tag="/ˈmɒnæd/" class="tts-tag-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-purple-500/20 text-purple-200 font-mono" title="توجيه نطق صوتي دقيق بـ IPA">/IPA/</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 border-t border-slate-800/80 pt-2">
+            <span class="font-bold text-emerald-300 ml-1">قوالب الأداء الدائم (<code>speech_metadata.style</code> مختصر بدون أسماء):</span>
+            <button type="button" data-style-preset="warm, witty, playful comedic timing" class="tts-style-btn px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 hover:border-emerald-400 text-emerald-200">🎙️ بودكاست ساخر</button>
+            <button type="button" data-style-preset="whispering, conspiratorial, low voice" class="tts-style-btn px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 hover:border-sky-400 text-sky-200">🤫 همس (Whispering)</button>
+            <button type="button" data-style-preset="sarcastic, amused, dry humor" class="tts-style-btn px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 hover:border-amber-400 text-amber-200">😏 ساخر (Sarcastic)</button>
+            <button type="button" data-style-preset="excited, energetic, fast-paced reaction" class="tts-style-btn px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 hover:border-rose-400 text-rose-200">⚡ متحمس</button>
+            <button type="button" data-style-preset="calm, reassuring, warm storytelling" class="tts-style-btn px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 hover:border-slate-400 text-slate-200">🧘 هادئ</button>
+          </div>
+        </div>
+
+        <div id="tts-turns-list" class="space-y-2.5 max-h-[340px] overflow-y-auto custom-scroll pr-1"></div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs pt-1">
+          <button id="btn-tts-add-turn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold border border-emerald-500/35">➕ إضافة دور</button>
+          <button id="btn-tts-synthesize" type="button" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-l from-sky-500 to-emerald-500 hover:from-sky-400 hover:to-emerald-400 text-slate-950 font-black shadow-lg">🎙️ توليد الصوت (24kHz WAV بدون RIFF Click + Creation JSON)</button>
+        </div>
+
+        <div class="rounded-xl bg-slate-950/90 border border-sky-500/35 p-3 flex flex-wrap items-center gap-2 text-xs">
+          <audio id="tts-audio-player" controls class="flex-1 min-w-[200px] h-9"></audio>
+          <span id="tts-status-badge" class="font-mono text-[10px] text-slate-400">جاهز للتوليد</span>
+          <button id="btn-tts-download-wav" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-200 font-bold disabled:opacity-40" disabled>⬇️ WAV</button>
+          <button id="btn-tts-download-json" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-200 font-bold disabled:opacity-40" disabled>⬇️ Creation JSON</button>
+          <button id="btn-tts-save-drive" type="button" class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold disabled:opacity-40" disabled>☁️ حفظ الصوت بـ Drive</button>
+          <button id="btn-tts-send-to-video" type="button" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black disabled:opacity-40" disabled>🎬 تحويل لفيديو بالتوقيت الدقيق</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- WINDOW 3: ANTIGRAVITY AGENT + FLOW_INBOX + CODE.GS -->
+    <section id="win-agent" class="main-win-panel hidden space-y-4">
+      <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-black text-emerald-300">🤖 وكيل Antigravity السحابي (<code>antigravity-preview-09-2026</code>)</h2>
+            <p class="text-[11px] text-slate-400">يعمل داخل Linux Sandbox عبر Interactions API (بدون إرسال <code>generation_config</code> أو Structured Output المسببة لخطأ 400).</p>
+          </div>
+          <div class="flex items-center gap-2 text-[10px] font-mono">
+            <span id="agent-env-badge" class="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-slate-300">env: remote (جديد)</span>
+            <button id="btn-agent-reset" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-200 font-bold">🔄 جلسة جديدة</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div>
+            <label class="block text-slate-300 mb-1 font-semibold">🧠 الموديل الداخلي (<code>agent_config.model</code>):</label>
+            <select id="agent-model-select" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-2 text-slate-100">
+              <option value="gemini-4-hydrogen" selected>🚀 gemini-4-hydrogen (افتراضي)</option>
+              <option value="gemini-4-neon">⚡ gemini-4-neon</option>
+              <option value="gemini-4-carbon">💎 gemini-4-carbon</option>
+              <option value="gemini-3.8-flash">🌟 gemini-3.8-flash</option>
+              <option value="gemini-3.6-flash">⚡ gemini-3.6-flash</option>
+              <option value="gemini-3.5-flash-lite">💨 gemini-3.5-flash-lite</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1 font-semibold">🛡️ سقف التوكنز (<code>max_total_tokens</code>):</label>
+            <input id="agent-max-tokens" type="number" min="10000" max="500000" step="10000" value="80000" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 font-mono text-amber-200" />
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1 font-semibold">🛠️ الأدوات + التنفيذ الخلفي:</label>
+            <div class="flex flex-wrap items-center gap-2.5 pt-1.5">
+              <label class="flex items-center gap-1 cursor-pointer"><input id="chk-agent-code" type="checkbox" checked class="accent-emerald-400" /><span>Code</span></label>
+              <label class="flex items-center gap-1 cursor-pointer"><input id="chk-agent-search" type="checkbox" checked class="accent-sky-400" /><span>Search</span></label>
+              <label class="flex items-center gap-1 cursor-pointer"><input id="chk-agent-url" type="checkbox" checked class="accent-amber-400" /><span>URL</span></label>
+              <label class="flex items-center gap-1 cursor-pointer text-emerald-300"><input id="chk-agent-bg" type="checkbox" checked class="accent-emerald-400" /><span>Background</span></label>
+            </div>
+          </div>
+        </div>
+
+        <textarea id="agent-prompt-input" rows="3" placeholder="اطلب من Antigravity بحث ترندات كوميدية، كتابة سكريبت ساخر مصري أو إنجليزي، أو إعداد خطة حلقة..." class="w-full rounded-xl bg-slate-950 border border-slate-700 p-3 text-xs text-slate-100"></textarea>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <button id="btn-agent-run" type="button" class="px-4 py-2 rounded-xl bg-gradient-to-l from-emerald-500 to-sky-500 hover:from-emerald-400 hover:to-sky-400 text-slate-950 font-black shadow">🚀 تشغيل Antigravity</button>
+          <button id="btn-agent-cancel" type="button" class="px-3.5 py-2 rounded-xl bg-rose-900/70 hover:bg-rose-800 text-rose-100 font-bold hidden">⏹️ إلغاء</button>
+          <button id="btn-agent-copy-to-script" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-200 font-bold">📋 نسخ للسكريبت</button>
+          <span id="agent-status-text" class="mr-auto font-mono text-[10px] text-sky-300">جاهز</span>
+        </div>
+
+        <pre id="agent-output-box" class="rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs text-slate-200 whitespace-pre-wrap max-h-60 overflow-y-auto custom-scroll">ناتج وكيل Antigravity وخطوات التنفيذ ستظهر هنا...</pre>
+      </div>
+
+      <!-- Flow_Inbox & Code.gs -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-800 pb-2.5">
+            <h3 class="text-sm font-black text-amber-300">📥 وكيل Flow_Inbox ↔ Drive (صفر كوتا 429)</h3>
+            <div class="flex flex-wrap gap-1.5">
+              <button id="btn-flow-refresh" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold">🔄 تحديث</button>
+              <button id="btn-flow-copy-txt" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-bold">📋 نسخ</button>
+              <button id="btn-flow-push-drive" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold">⬆️ رفع لـ Drive</button>
+              <button id="btn-flow-pull-drive-win3" type="button" class="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-black">⬇️ سحب الصور للفيديو</button>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400">1) ارفع حزمة البرومبتات لـ <code>Flow_Inbox</code> على Drive ← 2) ولّد الصور في Google Flow واحفظها <code>scene_01.png</code>.. داخل <code>Flow_Inbox</code> ← 3) اضغط «سحب الصور للفيديو»!</p>
+          <textarea id="flow-inbox-preview" rows="10" dir="ltr" readonly class="w-full rounded-xl bg-slate-950 border border-slate-800 p-3 font-mono text-[11px] text-emerald-100 custom-scroll"></textarea>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-3 text-xs">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+            <h3 class="text-sm font-black text-emerald-300">📜 مرجع كود Google Apps Script (<code>Code.gs v2.1</code>)</h3>
+            <button id="btn-copy-codegs" type="button" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black">📋 نسخ Code.gs</button>
+          </div>
+          <p class="text-[11px] text-slate-400">نفس الكود النظيف v2.1 بدون الرقم السري (غيّر <code>CHANGE_ME_PIN</code> لرقمك قبل النشر على <a href="https://script.google.com" target="_blank" rel="noopener noreferrer" class="text-sky-300 underline">script.google.com</a>).</p>
+          <textarea id="codegs-source-box" rows="10" dir="ltr" readonly class="w-full rounded-xl bg-slate-950 border border-slate-800 p-3 font-mono text-[11px] text-sky-100 custom-scroll"></textarea>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- DIAGNOSTICS & 2026 COMPLIANCE MODAL -->
+  <div id="ref-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div class="glass-card rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col border border-sky-500/40 shadow-2xl">
+      <div class="flex items-center justify-between p-4 border-b border-slate-800">
+        <h3 class="text-sm font-black text-sky-300">📚 لوحة الفحص والتشخيص ومطابقة دليل Gemini API ديسمبر 2026</h3>
+        <button id="btn-close-ref-modal" type="button" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">إغلاق ✕</button>
+      </div>
+      <div class="p-4 space-y-4 overflow-y-auto custom-scroll text-xs">
+        <div class="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-black text-amber-300">🔑 حالة مجموعة المفاتيح (Key Pool Health)</span>
+            <button id="btn-modal-run-diag" type="button" class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold">🧪 تشغيل الفحص الآن</button>
+          </div>
+          <div id="diag-key-table" class="font-mono text-[11px] text-slate-300">لا توجد مفاتيح مضافة بعد (وضع المعاينة المجاني).</div>
+        </div>
+        <div class="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-1.5">
+          <div class="font-black text-emerald-300">📡 سجل فحص المحركات (REST v1beta/interactions)</div>
+          <pre id="diag-log-output" dir="ltr" class="font-mono text-[11px] text-emerald-200 whitespace-pre-wrap max-h-48 overflow-y-auto custom-scroll">اضغط «تشغيل الفحص الآن» لاختبار النص + التفريغ + الصور + الصوت...</pre>
+        </div>
+        <div class="rounded-xl bg-emerald-950/25 border border-emerald-500/30 p-3 space-y-1 text-[11px] text-slate-300">
+          <div class="font-black text-emerald-300">✅ قواعد دليل Gemini API ديسمبر 2026 المطبقة في v2.1:</div>
+          <ul class="list-disc pr-5 space-y-1">
+            <li>قراءة نواتج REST دائماً من <code>steps[].content[]</code>.</li>
+            <li>Structured JSON عبر <code>response_format: { type: "text", mime_type: "application/json", schema }</code>.</li>
+            <li>ترحيل تلقائي للموديلات المتوقفة (<code>gemini-2.5-flash → gemini-3.5-flash-lite</code> و <code>gemini-4-argon → gemini-4-carbon</code>).</li>
+            <li><strong>Gemini 3.8 TTS:</strong> حذف <code>mode:"conversational"</code> + دمج خام <code>audio/l16</code> 24kHz + نزع <code>RIFF</code> + <code>POST /v1beta/voices</code> بـ <code>store:true</code> + <code>GET /v1beta/voices</code>.</li>
+            <li><strong>Gemini 3.5 Transcribe:</strong> <code>diarization_mode</code> و <code>timestamp_granularities</code> داخل <code>mode:{type:"verbatim"}</code> + حظر الدمج مع <code>custom_vocabulary</code> + <strong>Auto-Fallback</strong> تلقائي لو رجعت القطعة فارغة.</li>
+            <li><strong>Nano Banana 2.1:</strong> دقة بحرف <code>K</code> كبير (<code>1K/2K/4K</code>) + حظر <code>0.5K</code> على 2.1 وحظر Multi-turn على Lite.</li>
+            <li><strong>Antigravity Agent:</strong> حظر <code>generation_config</code> و <code>response_format</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VOICE DESIGN / REMIXING MODAL (POST /v1beta/voices) -->
+  <div id="voice-design-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="glass-card rounded-2xl max-w-lg w-full p-4 sm:p-5 space-y-3 border border-emerald-500/40 shadow-2xl text-xs">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <h3 class="text-sm font-black text-emerald-300">✨ تصميم / ريمكس صوت (<code>POST /v1beta/voices</code>)</h3>
+        <button id="btn-close-voice-design" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-bold">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-slate-300 mb-1">اسم الصوت:</label>
+          <input id="vd-name" type="text" value="Rayhan Cairo Satirist" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5" />
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1">اللغة / النوع:</label>
+          <div class="flex gap-1.5">
+            <input id="vd-lang" type="text" dir="ltr" value="ar-EG" class="w-1/2 rounded-lg bg-slate-950 border border-slate-700 px-2 py-1.5 font-mono" />
+            <select id="vd-gender" class="w-1/2 rounded-lg bg-slate-900 border border-slate-700 px-1.5 py-1.5">
+              <option value="male">male</option>
+              <option value="female">female</option>
+              <option value="neutral">neutral</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div>
+        <label class="block text-slate-300 mb-1">صوت أساس للريمكس (اختياري — اتركه فارغاً لتصميم صوت من الصفر):</label>
+        <input id="vd-base-voice" type="text" dir="ltr" placeholder="مثال: Puck أو Kore أو voice_..." class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 font-mono" />
+      </div>
+      <div>
+        <label class="block text-slate-300 mb-1">وصف الشخصية الصوتية بالإنجليزي (العمر + النبرة + اللهجة + الإيقاع):</label>
+        <textarea id="vd-prompt" rows="3" placeholder="A warm, witty Egyptian male podcast host in his late 30s with a smooth conversational baritone voice and playful comedic timing." class="w-full rounded-lg bg-slate-950 border border-slate-700 p-2 text-slate-100"></textarea>
+      </div>
+      <button id="btn-vd-create" type="button" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black">✨ إنشاء وحفظ الصوت (store: true)</button>
+      <div id="vd-result-box" class="hidden rounded-xl bg-slate-950 border border-emerald-500/35 p-2.5 space-y-2">
+        <div class="font-mono text-emerald-300" dir="ltr">Voice ID: <span id="vd-result-id"></span></div>
+        <audio id="vd-preview-audio" controls class="w-full h-8"></audio>
+        <div class="flex gap-2">
+          <button id="btn-vd-assign-1" type="button" class="flex-1 py-1.5 rounded-lg bg-amber-500/20 text-amber-200 font-bold">تعيين للمتحدث 1</button>
+          <button id="btn-vd-assign-2" type="button" class="flex-1 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-200 font-bold">تعيين للمتحدث 2</button>
+        </div>
+      </div>
+    </div>
+  </div>
