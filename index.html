@@ -970,31 +970,80 @@
     }
   }
 
-  async function callInteractionsAPI(payload, { retryOn429 = true } = {}) {
-    if (payload.model) payload.model = normalizeModelId(payload.model);
-    let attempts = Math.max(1, state.keys.length);
+const TEXT_FALLBACK_CHAIN = [
+    "gemini-3.5-flash-lite",
+    "gemini-4-hydrogen",
+    "gemini-3.6-flash",
+    "gemini-4-neon",
+    "gemini-3.8-flash"
+  ];
+  const TTS_FALLBACK_CHAIN = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
+
+  async function callInteractionsAPI(payload, { retryOn429 = true, allowModelFallback = true } = {}) {
+    const baseModel = payload.model ? normalizeModelId(payload.model) : null;
+    let modelCandidates = [baseModel];
+
+    if (allowModelFallback && baseModel) {
+      if (TEXT_FALLBACK_CHAIN.includes(baseModel)) {
+        modelCandidates = [...new Set([baseModel, ...TEXT_FALLBACK_CHAIN])];
+      } else if (TTS_FALLBACK_CHAIN.includes(baseModel)) {
+        modelCandidates = [...new Set([baseModel, ...TTS_FALLBACK_CHAIN])];
+      }
+    }
+
     let lastErr = null;
 
-    while (attempts-- > 0) {
-      const key = await acquireKey();
-      if (!key) throw new Error("NO_ACTIVE_KEY");
-      const { res, data } = await geminiFetchJson(INTERACTIONS_URL, {
-        method: "POST",
-        body: JSON.stringify(payload)
-      }, key);
+    for (let mIdx = 0; mIdx < modelCandidates.length; mIdx++) {
+      const currentModel = modelCandidates[mIdx];
+      const reqPayload = currentModel ? { ...payload, model: currentModel } : payload;
+      let attempts = Math.max(1, state.keys.length);
+      let transientRetries = 2;
 
-      if (res.status === 429) {
-        markKey429(key, data?.error?.message || "Quota exceeded (HTTP 429)");
-        lastErr = new Error(`HTTP 429: ${data?.error?.message || "Quota exceeded"}`);
-        if (!retryOn429) throw lastErr;
-        continue;
+      while (attempts > 0) {
+        const key = await acquireKey();
+        if (!key) {
+          lastErr = new Error("NO_ACTIVE_KEY");
+          break;
+        }
+        const { res, data } = await geminiFetchJson(INTERACTIONS_URL, {
+          method: "POST",
+          body: JSON.stringify(reqPayload)
+        }, key);
+
+        // إعادة محاولة تلقائية + تحويل موديل عند ضغط السيرفر (503 / 500 / 504)
+        if (res.status === 503 || res.status === 500 || res.status === 504) {
+          lastErr = new Error(`HTTP ${res.status}: ${data?.error?.message || "Server busy"}`);
+          if (transientRetries-- > 0) {
+            toast(`⏳ ضغط مؤقت (${res.status}) على ${currentModel || "الخادم"} — إعادة المحاولة...`, "warn");
+            await sleep(2500);
+            continue;
+          }
+          if (mIdx < modelCandidates.length - 1) {
+            toast(`🔄 تحويل تلقائي من ${currentModel} إلى ${modelCandidates[mIdx + 1]} لتجاوز الضغط (503)!`, "info");
+          }
+          break;
+        }
+
+        // تدوير المفاتيح + تحويل لموديل تاني (كوتا منفصلة) عند 429
+        if (res.status === 429) {
+          markKey429(key, data?.error?.message || "Quota exceeded (HTTP 429)");
+          lastErr = new Error(`HTTP 429: ${data?.error?.message || "Quota exceeded"}`);
+          attempts--;
+          if (!retryOn429) throw lastErr;
+          if (attempts === 0 && mIdx < modelCandidates.length - 1) {
+            state.keys.forEach((k) => { const st = state.keyStats.get(k); if (st) st.cooldownUntil = 0; });
+            toast(`⚡ كوتا ${currentModel} خلصت — تحويل تلقائي لـ ${modelCandidates[mIdx + 1]} (كوتا منفصلة)!`, "warn");
+          }
+          continue;
+        }
+
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}: ${data?.error?.message || JSON.stringify(data).slice(0, 240)}`);
+        }
+        return data;
       }
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}: ${data?.error?.message || JSON.stringify(data).slice(0, 240)}`);
-      }
-      return data;
     }
-    throw lastErr || new Error("ALL_KEYS_RATE_LIMITED");
+    throw lastErr || new Error("ALL_KEYS_AND_MODELS_BUSY");
   }
 
   function extractInteractionBlocks(resp) {
