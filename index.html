@@ -691,3 +691,923 @@
       </div>
     </div>
   </div>
+<script>
+(() => {
+  "use strict";
+
+  // ============================================================================
+  // 1. CONSTANTS, 2026 MODEL MIGRATIONS, 30 STUDIO VOICES & CODE.GS v2.1 REF
+  // ============================================================================
+  const INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
+  const VOICES_URL = "https://generativelanguage.googleapis.com/v1beta/voices";
+  const API_REVISION = "2026-05-20";
+  const STORAGE_SETTINGS_KEY = "safespace_studio_2026_settings_v21";
+  const STORAGE_PROJECT_KEY = "safespace_studio_2026_project_v21";
+  const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbwbFTU0VUovQmsJZJIfhYiN2N-CuD4hjlMyxgx-FuRufq9ihz-1miqy7jK56cGKTzmsEw/exec";
+
+  const DEPRECATED_MODEL_MAP = {
+    "gemini-2.5-flash": "gemini-3.5-flash-lite",
+    "gemini-2.5-pro": "gemini-4-hydrogen",
+    "gemini-4-argon": "gemini-4-carbon",
+    "gemini-3.1-flash-tts-preview": "gemini-3.8-flash-lite-tts",
+    "gemini-2.5-pro-preview-tts": "gemini-3.8-flash-tts"
+  };
+
+  const STUDIO_VOICES_30 = [
+    ["Puck", "Male • Upbeat"], ["Charon", "Male • Informative"], ["Fenrir", "Male • Excitable"],
+    ["Orus", "Male • Firm"], ["Enceladus", "Male • Breathy"], ["Iapetus", "Male • Clear"],
+    ["Umbriel", "Male • Easy-going"], ["Algieba", "Male • Smooth"], ["Algenib", "Male • Gravelly"],
+    ["Rasalgethi", "Male • Informative"], ["Alnilam", "Male • Firm"], ["Schedar", "Male • Even"],
+    ["Achird", "Male • Friendly"], ["Zubenelgenubi", "Male • Casual"], ["Sadachbia", "Male • Lively"],
+    ["Sadaltager", "Male • Knowledgeable"],
+    ["Kore", "Female • Firm"], ["Zephyr", "Female • Bright"], ["Leda", "Female • Youthful"],
+    ["Aoede", "Female • Breezy"], ["Callirrhoe", "Female • Easy-going"], ["Autonoe", "Female • Bright"],
+    ["Despina", "Female • Smooth"], ["Erinome", "Female • Clear"], ["Laomedeia", "Female • Upbeat"],
+    ["Achernar", "Female • Soft"], ["Gacrux", "Female • Mature"], ["Pulcherrima", "Female • Forward"],
+    ["Vindemiatrix", "Female • Gentle"], ["Sulafat", "Female • Warm"]
+  ];
+
+  const DEMO_SCRIPT = `ريحان: أهلاً بيكم في Safe Space! النهاردة هنتكلم عن الكارثة اليومية: القهوة الساعة 5 الصبح عشان تشتغل 10 دقايق وتقعد تسكرول 4 ساعات!
+روح: <chuckle> لا والأجمل يا ريحان إنك بتفتح 30 تاب في المتصفح وتقول أنا بعمل بحث علمي عميق.
+ريحان: بالظبط! <sigh> وفي الآخر تكتشف إنك نسيت تشرب المية، والذكاء الاصطناعي خلّص الشغل عنك في 3 ثواني.
+روح: <laugh> طب خلينا نعمل هدنة: فنجان قهوة واحد، خطوة واحدة واضحة، ومعمارية موناد تنظم اليوم بدون توتر!`;
+
+  const CODE_GS_TEMPLATE = [
+    "/* Safe Space Comic Studio 2026 — Code.gs v2.1 (Change STUDIO_PIN before deploying!) */",
+    "const STUDIO_PIN = \"CHANGE_ME_PIN\";",
+    "const DEFAULT_ROOT_FOLDER = \"SafeSpace_Comic_Studio\";",
+    "function doGet(e) {",
+    "  var wantApi = e && e.parameter && String(e.parameter.api || \"\") === \"1\";",
+    "  if (!wantApi) {",
+    "    try { return HtmlService.createHtmlOutputFromFile(\"index\").setTitle(\"Safe Space Studio 2026\").addMetaTag(\"viewport\",\"width=device-width, initial-scale=1.0\").setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL); } catch (_) {}",
+    "  }",
+    "  return jsonOut_({ ok: true, version: \"2.1\", service: \"SafeSpace Drive Bridge 2026\" });",
+    "}",
+    "function doPost(e) {",
+    "  try {",
+    "    var req = JSON.parse((e && e.postData && e.postData.contents) ? e.postData.contents : \"{}\");",
+    "    if (!req || String(req.pin || \"\") !== String(STUDIO_PIN)) return jsonOut_({ ok: false, error: \"INVALID_PIN\" });",
+    "    var action = String(req.action || \"ping\");",
+    "    var rootName = sanitizeName_(req.rootFolder || DEFAULT_ROOT_FOLDER);",
+    "    var episodeSlug = sanitizeName_(req.episodeSlug || \"SafeSpace_Satire_Ep01\");",
+    "    var rootFolder = getOrCreateFolder_(DriveApp.getRootFolder(), rootName);",
+    "    if (action === \"ping\") return jsonOut_({ ok: true, action: \"ping\", version: \"2.1\", rootFolderName: rootFolder.getName() });",
+    "    if (action === \"saveFile\") {",
+    "      var sc = req.scope === \"root\" ? \"root\" : (req.scope === \"flow\" ? \"flow\" : \"episode\");",
+    "      var tf = resolveScopeFolder_(rootFolder, episodeSlug, sc);",
+    "      var fn = sanitizeFileName_(req.fileName || \"data.json\");",
+    "      var mt = String(req.mimeType || \"application/json\");",
+    "      var blob = req.isBase64 ? Utilities.newBlob(Utilities.base64Decode(stripDataUrl_(req.content || \"\")), mt, fn) : Utilities.newBlob(typeof req.content === \"string\" ? req.content : JSON.stringify(req.content, null, 2), mt, fn);",
+    "      var f = upsertFile_(tf, fn, blob);",
+    "      return jsonOut_({ ok: true, action: \"saveFile\", fileId: f.getId(), fileName: f.getName() });",
+    "    }",
+    "    if (action === \"loadFile\") {",
+    "      var lsc = req.scope === \"root\" ? \"root\" : (req.scope === \"flow\" ? \"flow\" : \"episode\");",
+    "      var lf = resolveScopeFolder_(rootFolder, episodeSlug, lsc).getFilesByName(sanitizeFileName_(req.fileName || \"project_state.json\"));",
+    "      if (!lf.hasNext()) return jsonOut_({ ok: false, error: \"NOT_FOUND\" });",
+    "      var file = lf.next();",
+    "      return jsonOut_({ ok: true, action: \"loadFile\", fileName: file.getName(), content: file.getBlob().getDataAsString(\"UTF-8\") });",
+    "    }",
+    "    if (action === \"saveFlowPackage\") {",
+    "      var ff = resolveScopeFolder_(rootFolder, episodeSlug, \"flow\");",
+    "      upsertFile_(ff, \"flow_prompts.txt\", Utilities.newBlob(String(req.promptsTxt || \"\"), \"text/plain\", \"flow_prompts.txt\"));",
+    "      upsertFile_(ff, \"flow_manifest.json\", Utilities.newBlob(typeof req.manifestJson === \"string\" ? req.manifestJson : JSON.stringify(req.manifestJson || {}, null, 2), \"application/json\", \"flow_manifest.json\"));",
+    "      return jsonOut_({ ok: true, action: \"saveFlowPackage\", folderPath: rootName + \"/\" + episodeSlug + \"/Flow_Inbox\" });",
+    "    }",
+    "    if (action === \"fetchFlowImages\") {",
+    "      var imgF = resolveScopeFolder_(rootFolder, episodeSlug, \"flow\");",
+    "      var maxI = Math.min(Math.max(Number(req.maxImages || 15), 1), 20), off = Math.max(Number(req.offset || 0), 0), all = [], it = imgF.getFiles();",
+    "      while (it.hasNext()) { var x = it.next(); if ((x.getMimeType() || \"\").indexOf(\"image/\") === 0 || /\\.(png|jpe?g|webp)$/i.test(x.getName())) all.push(x); }",
+    "      all.sort(function(a, b){ var na = extractSceneNum_(a.getName()), nb = extractSceneNum_(b.getName()); return na !== nb ? na - nb : a.getName().localeCompare(b.getName()); });",
+    "      var imgs = all.slice(off, off + maxI).map(function(fi){ var b = fi.getBlob(), m = b.getContentType() || \"image/png\"; return { id: fi.getId(), name: fi.getName(), sceneNumber: extractSceneNum_(fi.getName()), dataUrl: \"data:\" + m + \";base64,\" + Utilities.base64Encode(b.getBytes()) }; });",
+    "      return jsonOut_({ ok: true, action: \"fetchFlowImages\", totalFound: all.length, returned: imgs.length, offset: off, images: imgs });",
+    "    }",
+    "    if (action === \"listEpisodes\") {",
+    "      var eps = [], fi2 = rootFolder.getFolders();",
+    "      while (fi2.hasNext()) { var d = fi2.next(); eps.push({ name: d.getName(), updatedAt: d.getLastUpdated().toISOString() }); }",
+    "      return jsonOut_({ ok: true, action: \"listEpisodes\", episodes: eps });",
+    "    }",
+    "    return jsonOut_({ ok: false, error: \"UNKNOWN_ACTION\" });",
+    "  } catch (err) { return jsonOut_({ ok: false, error: \"SERVER_ERROR\", message: String(err) }); }",
+    "}",
+    "function resolveScopeFolder_(r, e, s){ if (s===\"root\") return r; var ep=getOrCreateFolder_(r,e); return s===\"flow\" ? getOrCreateFolder_(ep,\"Flow_Inbox\") : ep; }",
+    "function getOrCreateFolder_(p, n){ var i=p.getFoldersByName(n); return i.hasNext() ? i.next() : p.createFolder(n); }",
+    "function upsertFile_(f, n, b){ var i=f.getFilesByName(n); while(i.hasNext()) i.next().setTrashed(true); return f.createFile(b); }",
+    "function extractSceneNum_(n){ var m=String(n||\"\").match(/(\\d+)/); return m ? parseInt(m[1],10) : 99999; }",
+    "function stripDataUrl_(s){ var idx=String(s||\"\").indexOf(\"base64,\"); return idx>=0 ? s.slice(idx+7) : s; }",
+    "function sanitizeName_(s){ return String(s||\"SafeSpace\").replace(/[\\\\/:*?\"<>|]+/g,\"_\").trim()||\"SafeSpace\"; }",
+    "function sanitizeFileName_(s){ return String(s||\"file.json\").replace(/[\\\\/:*?\"<>|]+/g,\"_\").trim()||\"file.json\"; }",
+    "function jsonOut_(o){ return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }"
+  ].join("\n");
+
+  // ============================================================================
+  // 2. APPLICATION STATE & HELPERS
+  // ============================================================================
+  const state = {
+    keys: [],
+    keyIdx: 0,
+    keyStats: new Map(),
+    audioBlob: null,
+    audioUrl: "",
+    audioDuration: 0,
+    audioSourceType: "none",
+    timelineSegments: [],
+    scenes: [],
+    ttsTurns: [
+      { speakerSlot: 1, style: "warm, witty, playful comedic timing", text: "أهلاً بيكم في Safe Space! <short pause> النهاردة هنتكلم عن إدمان القهوة والـ 30 تاب المفتوحين." },
+      { speakerSlot: 2, style: "cheerful, amused, light sarcasm", text: "<chuckle> أيوه فعلاً! بتفتح المتصفح تعمل شغل تلاقي نفسك بتتفرج على فيديو طبخ!" }
+    ],
+    activeTurnIdx: 0,
+    ttsBlob: null,
+    ttsUrl: "",
+    ttsCreationJson: null,
+    extendedVoices: [],
+    thumbBgImage: null,
+    cinemaPlaying: false,
+    cinemaVirtualTime: 0,
+    cinemaRafId: null,
+    cinemaLastTs: 0,
+    cinemaImgCache: new Map(),
+    driveConnected: false,
+    autosaveTimer: null,
+    agentEnvId: null,
+    agentActiveInteractionId: null,
+    agentLastOutput: "",
+    lastCreatedVoiceId: ""
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const normalizeModelId = (m) => DEPRECATED_MODEL_MAP[m] || m;
+
+  function getSpeakerName(slot) {
+    if (slot === 2) return ($("tts-speaker2-name")?.value || "Rooh").trim() || "Rooh";
+    return ($("tts-speaker1-name")?.value || "Rayhan").trim() || "Rayhan";
+  }
+
+  function toast(msg, type = "info") {
+    const colors = {
+      info: "bg-slate-900/95 border-sky-500/50 text-sky-100",
+      ok: "bg-emerald-950/95 border-emerald-400/60 text-emerald-100",
+      warn: "bg-amber-950/95 border-amber-400/70 text-amber-100",
+      err: "bg-rose-950/95 border-rose-500/70 text-rose-100"
+    };
+    const el = document.createElement("div");
+    el.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl border text-xs font-bold shadow-xl ${colors[type] || colors.info}`;
+    el.textContent = msg;
+    $("toast-container").appendChild(el);
+    setTimeout(() => el.remove(), 4500);
+  }
+
+  function fmtTime(sec) {
+    const s = Math.max(0, Number(sec) || 0);
+    const m = Math.floor(s / 60);
+    const r = (s % 60).toFixed(1).padStart(4, "0");
+    return `${String(m).padStart(2, "0")}:${r}`;
+  }
+
+  function escapeHtml(s) {
+    return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // ============================================================================
+  // 3. KEY POOL, PACING & 429 HOT-SWAP ENGINE
+  // ============================================================================
+  function syncKeysFromInput() {
+    const raw = ($("opt-api-keys")?.value || "").split(/[\r\n,;]+/).map((s) => s.trim()).filter((s) => s.length >= 15);
+    state.keys = [...new Set(raw)];
+    state.keys.forEach((k) => {
+      if (!state.keyStats.has(k)) state.keyStats.set(k, { cooldownUntil: 0, hits429: 0, lastUsed: 0 });
+    });
+    updateKeyBadges();
+  }
+
+  function updateKeyBadges() {
+    const count = state.keys.length;
+    const badge = $("key-active-badge");
+    const chip = $("pool-health-chip");
+    if (!count) {
+      if (badge) badge.textContent = "وضع المعاينة المجاني";
+      if (chip) chip.textContent = "🔑 وضع المعاينة (بدون API Key)";
+    } else {
+      const now = Date.now();
+      const ready = state.keys.filter((k) => (state.keyStats.get(k)?.cooldownUntil || 0) <= now).length;
+      if (badge) badge.textContent = `🔑 ${ready}/${count} مفاتيح جاهزة`;
+      if (chip) chip.textContent = `🔑 Pool: ${ready}/${count} Active`;
+    }
+    renderDiagKeyTable();
+  }
+
+  function renderDiagKeyTable() {
+    const box = $("diag-key-table");
+    if (!box) return;
+    if (!state.keys.length) {
+      box.textContent = "لا توجد مفاتيح مضافة بعد (وضع المعاينة المجاني).";
+      return;
+    }
+    const now = Date.now();
+    box.innerHTML = state.keys.map((k, i) => {
+      const st = state.keyStats.get(k) || { cooldownUntil: 0, hits429: 0 };
+      const rem = Math.max(0, Math.ceil((st.cooldownUntil - now) / 1000));
+      const masked = `${k.slice(0, 8)}...${k.slice(-4)}`;
+      return `<div class="flex justify-between py-0.5 border-b border-slate-800/60">
+        <span>#${i + 1} ${masked}</span>
+        <span class="${rem > 0 ? "text-amber-300" : "text-emerald-300"}">${rem > 0 ? `Cooldown ${rem}s` : "READY"} | 429s: ${st.hits429}</span>
+      </div>`;
+    }).join("");
+  }
+
+  async function acquireKey() {
+    syncKeysFromInput();
+    if (!state.keys.length) return null;
+    const pacingMs = Math.max(0, Number($("opt-key-pacing")?.value || 0)) * 1000;
+    const now = Date.now();
+    for (let tries = 0; tries < state.keys.length; tries++) {
+      const idx = (state.keyIdx + tries) % state.keys.length;
+      const key = state.keys[idx];
+      const st = state.keyStats.get(key);
+      if (st.cooldownUntil <= now) {
+        const waitMs = Math.max(0, (st.lastUsed + pacingMs) - now);
+        if (waitMs > 0) await sleep(waitMs);
+        state.keyIdx = (idx + 1) % state.keys.length;
+        st.lastUsed = Date.now();
+        return key;
+      }
+    }
+    return null;
+  }
+
+  function markKey429(key, reason = "") {
+    const st = state.keyStats.get(key);
+    if (st) {
+      st.hits429 += 1;
+      st.cooldownUntil = Date.now() + 65000;
+    }
+    updateKeyBadges();
+    $("hotswap-reason-text").textContent = reason || "انتهت كوتا المفتاح الحالي (HTTP 429). الصق مفتاحاً جديداً للاستكمال أو حوّل لـ Google Flow.";
+    $("quota-hotswap-banner").classList.remove("hidden");
+  }
+
+  // ============================================================================
+  // 4. GEMINI 2026 INTERACTIONS REST CLIENT & RESPONSE EXTRACTORS
+  // ============================================================================
+  async function geminiFetchJson(url, options, key) {
+    const baseHeaders = {
+      "Content-Type": "application/json",
+      "x-goog-api-key": key,
+      "Api-Revision": API_REVISION,
+      ...(options.headers || {})
+    };
+    try {
+      const res = await fetch(url, { ...options, headers: baseHeaders });
+      const data = await res.json().catch(() => ({}));
+      return { res, data };
+    } catch (_netErr) {
+      const { ["Api-Revision"]: _omit, ...fallbackHeaders } = baseHeaders;
+      const res = await fetch(url, { ...options, headers: fallbackHeaders });
+      const data = await res.json().catch(() => ({}));
+      return { res, data };
+    }
+  }
+
+  async function callInteractionsAPI(payload, { retryOn429 = true } = {}) {
+    if (payload.model) payload.model = normalizeModelId(payload.model);
+    let attempts = Math.max(1, state.keys.length);
+    let lastErr = null;
+
+    while (attempts-- > 0) {
+      const key = await acquireKey();
+      if (!key) throw new Error("NO_ACTIVE_KEY");
+      const { res, data } = await geminiFetchJson(INTERACTIONS_URL, {
+        method: "POST",
+        body: JSON.stringify(payload)
+      }, key);
+
+      if (res.status === 429) {
+        markKey429(key, data?.error?.message || "Quota exceeded (HTTP 429)");
+        lastErr = new Error(`HTTP 429: ${data?.error?.message || "Quota exceeded"}`);
+        if (!retryOn429) throw lastErr;
+        continue;
+      }
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}: ${data?.error?.message || JSON.stringify(data).slice(0, 240)}`);
+      }
+      return data;
+    }
+    throw lastErr || new Error("ALL_KEYS_RATE_LIMITED");
+  }
+
+  function extractInteractionBlocks(resp) {
+    const blocks = [];
+    const steps = Array.isArray(resp?.steps) ? resp.steps : [];
+    for (const step of steps) {
+      if (step?.type && step.type !== "model_output" && step.type !== "assistant") continue;
+      if (Array.isArray(step?.content)) blocks.push(...step.content);
+    }
+    if (!blocks.length && Array.isArray(resp?.outputs)) blocks.push(...resp.outputs);
+    return blocks;
+  }
+
+  function extractTextFromInteraction(resp) {
+    return extractInteractionBlocks(resp)
+      .filter((b) => b?.type === "text" && typeof b.text === "string")
+      .map((b) => b.text)
+      .join("\n")
+      .trim();
+  }
+
+  function extractMediaFromInteraction(resp, wantedType) {
+    const blocks = extractInteractionBlocks(resp);
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      const b = blocks[i];
+      if (b?.type === wantedType && b?.data) return b;
+    }
+    return null;
+  }
+
+  function extractWordAnnotations(resp, offsetSec = 0) {
+    const words = [];
+    for (const b of extractInteractionBlocks(resp)) {
+      const anns = Array.isArray(b?.annotations) ? b.annotations : [];
+      for (const a of anns) {
+        if (a?.type === "word_info" || a?.start_time !== undefined || a?.startTime !== undefined) {
+          const st = parseDurationSec(a.start_time ?? a.startTime ?? 0) + offsetSec;
+          const en = parseDurationSec(a.end_time ?? a.endTime ?? st + 0.3) + offsetSec;
+          words.push({
+            word: a.word || a.text || "",
+            startSec: Number(st.toFixed(3)),
+            endSec: Number(en.toFixed(3)),
+            speaker: a.speaker_label || a.speaker || ""
+          });
+        }
+      }
+    }
+    return words;
+  }
+
+  function parseDurationSec(val) {
+    if (typeof val === "number") return val;
+    if (typeof val === "string") {
+      const m = val.match(/^([\d.]+)s?$/i);
+      if (m) return parseFloat(m[1]);
+    }
+    return 0;
+  }
+
+  // ============================================================================
+  // 5. AUDIO PIPELINE: 16kHz MONO WAV CHUNKER + TRANSCRIBE 3.5 (AUTO-FALLBACK)
+  // ============================================================================
+  function base64ToUint8(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function uint8ToBase64(bytes) {
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  function stripWavHeaderIfPresent(bytes) {
+    if (bytes.length >= 44 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) {
+      for (let i = 12; i < Math.min(bytes.length - 8, 256); i++) {
+        if (bytes[i] === 0x64 && bytes[i + 1] === 0x61 && bytes[i + 2] === 0x74 && bytes[i + 3] === 0x61) {
+          return bytes.subarray(i + 8);
+        }
+      }
+      return bytes.subarray(44);
+    }
+    return bytes;
+  }
+
+  function wrapPcm16AsWav(pcmBytes, sampleRate = 24000, channels = 1) {
+    const buf = new ArrayBuffer(44 + pcmBytes.length);
+    const v = new DataView(buf);
+    const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
+    writeStr(0, "RIFF");
+    v.setUint32(4, 36 + pcmBytes.length, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true);
+    v.setUint16(22, channels, true);
+    v.setUint32(24, sampleRate, true);
+    v.setUint32(28, sampleRate * channels * 2, true);
+    v.setUint16(32, channels * 2, true);
+    v.setUint16(34, 16, true);
+    writeStr(36, "data");
+    v.setUint32(40, pcmBytes.length, true);
+    new Uint8Array(buf, 44).set(pcmBytes);
+    return new Uint8Array(buf);
+  }
+
+  function float32ToPcm16Bytes(floatArr) {
+    const out = new Uint8Array(floatArr.length * 2);
+    const view = new DataView(out.buffer);
+    for (let i = 0; i < floatArr.length; i++) {
+      const s = Math.max(-1, Math.min(1, floatArr[i]));
+      view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    return out;
+  }
+
+  async function sliceAudioTo16kWavChunks(blob, chunkMinutes = 2) {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const targetRate = 16000;
+    const totalSec = decoded.duration;
+    const chunkSec = Math.max(30, chunkMinutes * 60);
+    const chunks = [];
+
+    for (let offset = 0; offset < totalSec; offset += chunkSec) {
+      const dur = Math.min(chunkSec, totalSec - offset);
+      const frames = Math.max(1, Math.floor(dur * targetRate));
+      const offline = new OfflineAudioContext(1, frames, targetRate);
+      const src = offline.createBufferSource();
+      src.buffer = decoded;
+      src.connect(offline.destination);
+      src.start(0, offset, dur);
+      const rendered = await offline.startRendering();
+      const pcm = float32ToPcm16Bytes(rendered.getChannelData(0));
+      chunks.push({ offsetSec: offset, durationSec: dur, wavBytes: wrapPcm16AsWav(pcm, targetRate, 1) });
+    }
+    ctx.close();
+    return { totalSec, chunks };
+  }
+
+  function buildTranscribePayload(model, wavBase64) {
+    const modeType = $("transcribe-mode").value;
+    const lang = $("transcribe-lang").value;
+    const diar = $("chk-transcribe-diarization").checked;
+    const ts = $("chk-transcribe-timestamps").checked;
+    const vocab = ($("transcribe-custom-vocab").value || "").split(",").map((s) => s.trim()).filter(Boolean);
+
+    if (model === "gemini-3.5-transcribe") {
+      const tc = {};
+      if (lang) tc.language_codes = [lang];
+      if (modeType === "smart") {
+        tc.mode = { type: "smart" };
+        if (vocab.length) tc.custom_vocabulary = vocab.slice(0, 1000);
+      } else {
+        const modeObj = { type: "verbatim" };
+        if (diar) modeObj.diarization_mode = "speaker";
+        if (ts) modeObj.timestamp_granularities = ["word"];
+        tc.mode = modeObj;
+        // CRITICAL 2026 RULE: custom_vocabulary CANNOT be combined with diarization or timestamps!
+        if (!diar && !ts && vocab.length) tc.custom_vocabulary = vocab.slice(0, 1000);
+      }
+      return {
+        model: "gemini-3.5-transcribe",
+        input: [{ type: "audio", data: wavBase64, mime_type: "audio/wav" }],
+        generation_config: { transcription_config: tc }
+      };
+    }
+
+    return {
+      model: normalizeModelId(model),
+      input: [
+        { type: "audio", data: wavBase64, mime_type: "audio/wav" },
+        { type: "text", text: "Transcribe this audio accurately verbatim in its original spoken language (Arabic or English). Put each speaker turn on a new line with speaker label if multiple speakers are present. Output only the transcript." }
+      ]
+    };
+  }
+
+  async function runAudioTranscription() {
+    if (!state.audioBlob) return toast("ارفع ملف صوتي الأول عشان نفرّغه!", "warn");
+    if (!state.keys.length) return toast("أضف API Key من ⚙️ المفاتيح عشان التفريغ يشتغل (أو اكتب السكريبت يدوياً).", "warn");
+
+    const prog = $("transcribe-progress");
+    prog.classList.remove("hidden");
+    prog.textContent = "⏳ جاري تحويل الصوت إلى قطع 16kHz Mono WAV...";
+
+    try {
+      const chunkMin = Number($("opt-chunk-minutes").value || 2);
+      const model = $("opt-transcribe-model").value;
+      const { totalSec, chunks } = await sliceAudioTo16kWavChunks(state.audioBlob, chunkMin);
+      state.audioDuration = totalSec;
+
+      const allTextParts = [];
+      const allWords = [];
+      let usedFallback = false;
+
+      for (let i = 0; i < chunks.length; i++) {
+        const ch = chunks[i];
+        prog.textContent = `🎙️ تفريغ القطعة ${i + 1}/${chunks.length} (${fmtTime(ch.offsetSec)} - ${fmtTime(ch.offsetSec + ch.durationSec)})...`;
+        const b64 = uint8ToBase64(ch.wavBytes);
+        let resp = await callInteractionsAPI(buildTranscribePayload(model, b64));
+        let chunkText = extractTextFromInteraction(resp);
+        let chunkWords = extractWordAnnotations(resp, ch.offsetSec);
+
+        // v2.1 AUTO-FALLBACK: If gemini-3.5-transcribe returns empty on Free Tier, auto-fallback to gemini-3.5-flash-lite!
+        if (!chunkText && model === "gemini-3.5-transcribe") {
+          usedFallback = true;
+          prog.textContent = `🔄 تفعيل بديل التفريغ الذكي (gemini-3.5-flash-lite) للقطعة ${i + 1}/${chunks.length}...`;
+          resp = await callInteractionsAPI(buildTranscribePayload("gemini-3.5-flash-lite", b64));
+          chunkText = extractTextFromInteraction(resp);
+        }
+
+        if (chunkText) allTextParts.push(chunkText);
+        if (chunkWords.length) allWords.push(...chunkWords);
+      }
+
+      const fullTranscript = allTextParts.join("\n").trim();
+      $("script-input").value = fullTranscript;
+      updateScriptWordCount();
+
+      state.timelineSegments = buildSegmentsFromWords(allWords, fullTranscript, totalSec);
+      $("timeline-sync-pill").textContent = `⏱️ تم استخراج ${state.timelineSegments.length} مقطع زمني لمدة ${fmtTime(totalSec)}${usedFallback ? " (Auto-Fallback)" : ""} — جاهز للمطابقة البصرية!`;
+      prog.textContent = `✅ تم تفريغ ${chunks.length} قطعة (${fmtTime(totalSec)}) بنجاح!`;
+      toast("تم التفريغ بنجاح! اضغط «إخراج ستوري بورد ذكي» لمطابقة الكلام بالصور.", "ok");
+      scheduleAutoSave();
+    } catch (err) {
+      prog.textContent = `❌ خطأ في التفريغ: ${err.message}`;
+      toast(`فشل التفريغ: ${err.message}`, "err");
+    }
+  }
+
+  function buildSegmentsFromWords(words, fallbackText, totalSec) {
+    if (words.length >= 4) {
+      const segs = [];
+      let cur = { startSec: words[0].startSec, endSec: words[0].endSec, speaker: words[0].speaker || "", tokens: [] };
+      for (const w of words) {
+        const speakerChanged = cur.speaker && w.speaker && cur.speaker !== w.speaker;
+        const tooLong = (w.endSec - cur.startSec) >= 6.5;
+        const sentenceEnd = /[.!?؟،]$/.test(w.word) && (w.endSec - cur.startSec) >= 2.5;
+        if ((speakerChanged || tooLong) && cur.tokens.length) {
+          segs.push({ startSec: cur.startSec, endSec: cur.endSec, speaker: cur.speaker, text: cur.tokens.join(" ") });
+          cur = { startSec: w.startSec, endSec: w.endSec, speaker: w.speaker || "", tokens: [w.word] };
+        } else {
+          cur.tokens.push(w.word);
+          cur.endSec = w.endSec;
+          if (!cur.speaker && w.speaker) cur.speaker = w.speaker;
+          if (sentenceEnd) {
+            segs.push({ startSec: cur.startSec, endSec: cur.endSec, speaker: cur.speaker, text: cur.tokens.join(" ") });
+            cur = { startSec: w.endSec, endSec: w.endSec, speaker: "", tokens: [] };
+          }
+        }
+      }
+      if (cur.tokens.length) segs.push({ startSec: cur.startSec, endSec: cur.endSec, speaker: cur.speaker, text: cur.tokens.join(" ") });
+      return segs;
+    }
+
+    const lines = fallbackText.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+    const totalWords = Math.max(1, lines.reduce((a, l) => a + l.split(/\s+/).length, 0));
+    const dur = totalSec > 0 ? totalSec : Math.max(12, totalWords / 2.3);
+    let cursor = 0;
+    return lines.map((line) => {
+      const wc = Math.max(1, line.split(/\s+/).length);
+      const segDur = (wc / totalWords) * dur;
+      const m = line.match(/^([^:：]{1,22})[:：]\s*(.+)$/);
+      const seg = {
+        startSec: Number(cursor.toFixed(2)),
+        endSec: Number((cursor + segDur).toFixed(2)),
+        speaker: m ? m[1].trim() : getSpeakerName(1),
+        text: m ? m[2].trim() : line
+      };
+      cursor += segDur;
+      return seg;
+    });
+  }
+
+  // ============================================================================
+  // 6. GEMINI 3.8 TTS STUDIO + CUSTOM SPEAKERS + VOICE DESIGN & LIBRARY
+  // ============================================================================
+  function populateVoiceDropdowns() {
+    const fill = (selId, defaultVal) => {
+      const sel = $(selId);
+      if (!sel) return;
+      const prev = sel.value || defaultVal;
+      let html = `<optgroup label="🎙️ 30 Core Studio Voices (Gemini 3.8)">`;
+      for (const [name, desc] of STUDIO_VOICES_30) {
+        html += `<option value="${name}">${name} — ${desc}</option>`;
+      }
+      html += `</optgroup>`;
+      if (state.extendedVoices.length) {
+        html += `<optgroup label="✨ Custom & Extended Library (GET /v1beta/voices)">`;
+        for (const v of state.extendedVoices) {
+          const id = v.id || v.name || "";
+          const lbl = `${v.display_name || id} (${v.type || "library"}${v.language_code ? " • " + v.language_code : ""})`;
+          html += `<option value="${escapeHtml(id)}">${escapeHtml(lbl)}</option>`;
+        }
+        html += `</optgroup>`;
+      }
+      sel.innerHTML = html;
+      if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+      else sel.value = defaultVal;
+    };
+    fill("tts-voice-1", "Puck");
+    fill("tts-voice-2", "Kore");
+  }
+
+  function renderTtsTurns() {
+    const list = $("tts-turns-list");
+    if (!list) return;
+    const spk1 = getSpeakerName(1);
+    const spk2 = getSpeakerName(2);
+    list.innerHTML = state.ttsTurns.map((t, idx) => {
+      const slot = t.speakerSlot === 2 || t.speaker === spk2 || t.speaker === "Rooh" ? 2 : 1;
+      t.speakerSlot = slot;
+      return `
+      <div class="rounded-xl bg-slate-950/90 border ${idx === state.activeTurnIdx ? "border-sky-400/70" : "border-slate-800"} p-2.5 space-y-2 text-xs" data-turn-card="${idx}">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2 py-0.5 rounded-md bg-slate-800 text-amber-200 font-mono font-bold">#${idx + 1}</span>
+          <select data-turn-field="speakerSlot" data-turn-idx="${idx}" class="rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-emerald-200 font-bold">
+            <option value="1" ${slot === 1 ? "selected" : ""}>🗣️ ${escapeHtml(spk1)} (1)</option>
+            <option value="2" ${slot === 2 ? "selected" : ""}>🗣️ ${escapeHtml(spk2)} (2)</option>
+          </select>
+          <input data-turn-field="style" data-turn-idx="${idx}" type="text" dir="ltr" value="${escapeHtml(t.style)}" placeholder="speech_metadata.style (concise English, e.g. warm, sarcastic)" class="flex-1 min-w-[170px] rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1 font-mono text-[11px] text-sky-200" />
+          <button type="button" data-turn-del="${idx}" class="px-2 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 font-bold">🗑️</button>
+        </div>
+        <textarea data-turn-field="text" data-turn-idx="${idx}" rows="2" placeholder="النص المنطوق الحرفي (عربي أو إنجليزي + وسوم مثل <laugh> أو <short pause>)..." class="w-full rounded-lg bg-slate-900/90 border border-slate-700 px-2.5 py-1.5 text-slate-100 leading-relaxed">${escapeHtml(t.text)}</textarea>
+      </div>`;
+    }).join("");
+
+    list.querySelectorAll("[data-turn-field]").forEach((el) => {
+      const idx = Number(el.dataset.turnIdx);
+      const field = el.dataset.turnField;
+      el.addEventListener("focus", () => { state.activeTurnIdx = idx; });
+      el.addEventListener("input", () => {
+        if (!state.ttsTurns[idx]) return;
+        state.ttsTurns[idx][field] = field === "speakerSlot" ? Number(el.value) : el.value;
+        scheduleAutoSave();
+      });
+    });
+    list.querySelectorAll("[data-turn-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.turnDel);
+        if (state.ttsTurns.length <= 1) return toast("يجب بقاء دور حوار واحد على الأقل.", "warn");
+        state.ttsTurns.splice(idx, 1);
+        state.activeTurnIdx = Math.max(0, state.activeTurnIdx - 1);
+        renderTtsTurns();
+        scheduleAutoSave();
+      });
+    });
+  }
+
+  function resolveSpeakerVoice(slot) {
+    const custom = (slot === 2 ? $("tts-custom-voice-2").value : $("tts-custom-voice-1").value).trim();
+    const sel = slot === 2 ? $("tts-voice-2").value : $("tts-voice-1").value;
+    return custom || sel || (slot === 2 ? "Kore" : "Puck");
+  }
+
+  function buildTtsStyleWithLang(rawStyle) {
+    const langMode = $("tts-lang-mode")?.value || "ar-EG";
+    const base = (rawStyle || "").trim();
+    const hints = {
+      "ar-EG": "authentic Egyptian Arabic accent",
+      "ar-SA": "clear Modern Standard Arabic",
+      "en-US": "natural fluent English",
+      "mixed": "natural Arabic-English code-switching"
+    };
+    const hint = hints[langMode] || "";
+    if (!base) return hint;
+    if (hint && !base.toLowerCase().includes("arabic") && !base.toLowerCase().includes("english")) {
+      return `${base}, ${hint}`;
+    }
+    return base;
+  }
+
+  function buildTtsSingleTurnPayload(model, turn, voiceId, rawL16 = true) {
+    const style = buildTtsStyleWithLang(turn.style);
+    const spkName = getSpeakerName(turn.speakerSlot === 2 ? 2 : 1);
+    const ann = { type: "speech_metadata", speaker: spkName };
+    if (style) ann.style = style;
+    return {
+      model,
+      input: [{
+        type: "user_input",
+        content: [{ type: "text", text: String(turn.text || "").trim(), annotations: [ann] }]
+      }],
+      response_format: rawL16 ? { type: "audio", mime_type: "audio/l16" } : { type: "audio" },
+      generation_config: { speech_config: [{ voice: voiceId }] }
+    };
+  }
+
+  function buildTtsMultiSpeakerPayload(model, turns, voice1, voice2) {
+    const spk1 = getSpeakerName(1);
+    const spk2 = getSpeakerName(2);
+    return {
+      model,
+      input: [{
+        type: "user_input",
+        content: turns.map((t) => {
+          const style = buildTtsStyleWithLang(t.style);
+          const ann = { type: "speech_metadata", speaker: t.speakerSlot === 2 ? spk2 : spk1 };
+          if (style) ann.style = style;
+          return { type: "text", text: String(t.text || "").trim(), annotations: [ann] };
+        })
+      }],
+      response_format: { type: "audio" },
+      generation_config: {
+        // DEC 2026 FIX: NEVER send "mode": "conversational" (triggers HTTP 400 on Interactions REST!)
+        speech_config: {
+          speakers: [
+            { speaker: spk1, voice: voice1 },
+            { speaker: spk2, voice: voice2 }
+          ]
+        }
+      }
+    };
+  }
+
+  async function synthesizeTtsStudio() {
+    const validTurns = state.ttsTurns.filter((t) => (t.text || "").trim().length > 0);
+    if (!validTurns.length) return toast("أضف نصاً في دور حوار واحد على الأقل!", "warn");
+    if (!state.keys.length) return toast("أضف Google AI Studio API Key في ⚙️ المفاتيح لتشغيل Gemini 3.8 TTS!", "warn");
+
+    const model = $("tts-model").value;
+    const mode = $("tts-synth-mode").value;
+    const gapMs = Math.max(0, Number($("tts-gap-ms").value || 250));
+    const status = $("tts-status-badge");
+    const v1 = resolveSpeakerVoice(1);
+    const v2 = resolveSpeakerVoice(2);
+
+    try {
+      let finalWavBytes = null;
+      let creationTimeline = [];
+      let totalDurationSec = 0;
+
+      if (mode === "concat_l16") {
+        const pcmParts = [];
+        const gapByteLen = Math.floor((gapMs / 1000) * 24000) * 2;
+        const silenceGap = new Uint8Array(gapByteLen);
+        let cursorSec = 0;
+
+        for (let i = 0; i < validTurns.length; i++) {
+          const t = validTurns[i];
+          const slot = t.speakerSlot === 2 ? 2 : 1;
+          const spkName = getSpeakerName(slot);
+          const voiceId = resolveSpeakerVoice(slot);
+          status.textContent = `🎙️ توليد الدور ${i + 1}/${validTurns.length} (${spkName} • ${voiceId})...`;
+
+          const resp = await callInteractionsAPI(buildTtsSingleTurnPayload(model, t, voiceId, true));
+          const audioBlock = extractMediaFromInteraction(resp, "audio");
+          if (!audioBlock?.data) throw new Error(`لم يُرجع الموديل صوتاً للدور #${i + 1}`);
+
+          const cleanPcm = stripWavHeaderIfPresent(base64ToUint8(audioBlock.data));
+          const turnDurSec = cleanPcm.length / (24000 * 2);
+
+          creationTimeline.push({
+            turnIndex: i + 1,
+            speaker: spkName,
+            voice: voiceId,
+            style: t.style,
+            text: t.text,
+            startSec: Number(cursorSec.toFixed(3)),
+            endSec: Number((cursorSec + turnDurSec).toFixed(3)),
+            durationSec: Number(turnDurSec.toFixed(3))
+          });
+
+          pcmParts.push(cleanPcm);
+          cursorSec += turnDurSec;
+          if (i < validTurns.length - 1 && silenceGap.length > 0) {
+            pcmParts.push(silenceGap);
+            cursorSec += gapMs / 1000;
+          }
+        }
+
+        const totalBytes = pcmParts.reduce((s, p) => s + p.length, 0);
+        const mergedPcm = new Uint8Array(totalBytes);
+        let off = 0;
+        for (const p of pcmParts) { mergedPcm.set(p, off); off += p.length; }
+        finalWavBytes = wrapPcm16AsWav(mergedPcm, 24000, 1);
+        totalDurationSec = Number(cursorSec.toFixed(3));
+      } else if (mode === "multi_prebuilt") {
+        if (v1.startsWith("voice") || v2.startsWith("voice")) {
+          toast("تنبيه: الأصوات المخصصة (voice_...) تعمل مع وضع الدمج audio/l16.", "warn");
+        }
+        status.textContent = "🎙️ توليد حوار المتحدثين بطلب واحد...";
+        const resp = await callInteractionsAPI(buildTtsMultiSpeakerPayload(model, validTurns, v1, v2));
+        const audioBlock = extractMediaFromInteraction(resp, "audio");
+        if (!audioBlock?.data) throw new Error("لم يُرجع الموديل صوتاً.");
+        const cleanPcm = stripWavHeaderIfPresent(base64ToUint8(audioBlock.data));
+        finalWavBytes = wrapPcm16AsWav(cleanPcm, 24000, 1);
+        totalDurationSec = Number((cleanPcm.length / (24000 * 2)).toFixed(3));
+        creationTimeline = buildSegmentsFromWords([], validTurns.map((t) => `${getSpeakerName(t.speakerSlot)}: ${t.text}`).join("\n"), totalDurationSec);
+      } else {
+        status.textContent = "🎙️ توليد الصوت (متحدث واحد)...";
+        const mergedText = validTurns.map((t) => t.text).join(" <short pause> ");
+        const resp = await callInteractionsAPI(buildTtsSingleTurnPayload(model, { speakerSlot: 1, style: validTurns[0].style, text: mergedText }, v1, false));
+        const audioBlock = extractMediaFromInteraction(resp, "audio");
+        if (!audioBlock?.data) throw new Error("لم يُرجع الموديل صوتاً.");
+        const cleanPcm = stripWavHeaderIfPresent(base64ToUint8(audioBlock.data));
+        finalWavBytes = wrapPcm16AsWav(cleanPcm, 24000, 1);
+        totalDurationSec = Number((cleanPcm.length / (24000 * 2)).toFixed(3));
+        creationTimeline = buildSegmentsFromWords([], validTurns.map((t) => `${getSpeakerName(1)}: ${t.text}`).join("\n"), totalDurationSec);
+      }
+
+      if (state.ttsUrl) URL.revokeObjectURL(state.ttsUrl);
+      state.ttsBlob = new Blob([finalWavBytes], { type: "audio/wav" });
+      state.ttsUrl = URL.createObjectURL(state.ttsBlob);
+      $("tts-audio-player").src = state.ttsUrl;
+
+      state.ttsCreationJson = {
+        schemaVersion: "safespace_creation_2026_v21",
+        createdAt: new Date().toISOString(),
+        model,
+        mode,
+        sampleRate: 24000,
+        totalDurationSec,
+        turns: creationTimeline
+      };
+
+      $("btn-tts-download-wav").disabled = false;
+      $("btn-tts-download-json").disabled = false;
+      $("btn-tts-save-drive").disabled = false;
+      $("btn-tts-send-to-video").disabled = false;
+      status.textContent = `✅ جاهز (${fmtTime(totalDurationSec)} • 24kHz WAV بدون RIFF Click)`;
+      toast("تم توليد الصوت وملف Creation JSON بنجاح!", "ok");
+    } catch (err) {
+      status.textContent = `❌ خطأ: ${err.message}`;
+      toast(`فشل TTS: ${err.message}`, "err");
+    }
+  }
+
+  async function saveTtsAudioToDrive() {
+    if (!state.ttsBlob || !state.ttsCreationJson) return toast("ولّد الصوت الأول!", "warn");
+    if (!state.driveConnected) return toast("فعّل اتصال Google Drive من زر «☁️ Drive والحفظ» الأول!", "warn");
+    try {
+      toast("☁️ جاري رفع ملف الصوت WAV وملف Creation JSON إلى Google Drive...", "info");
+      const wavB64 = uint8ToBase64(new Uint8Array(await state.ttsBlob.arrayBuffer()));
+      await callGasDrive("saveFile", {
+        scope: "episode",
+        fileName: "episode_tts_24k.wav",
+        mimeType: "audio/wav",
+        isBase64: true,
+        content: wavB64
+      });
+      await callGasDrive("saveFile", {
+        scope: "episode",
+        fileName: "creation_timeline.json",
+        mimeType: "application/json",
+        content: state.ttsCreationJson
+      });
+      toast("✅ تم حفظ الصوت وملف creation_timeline.json على Google Drive!", "ok");
+    } catch (err) {
+      toast(`❌ فشل الحفظ على Drive: ${err.message}`, "err");
+    }
+  }
+
+  async function fetchExtendedVoicesLibrary() {
+    const key = await acquireKey();
+    if (!key) return toast("أضف API Key أولاً لجلب مكتبة الأصوات (GET /v1beta/voices).", "warn");
+    try {
+      toast("⏳ جاري جلب مكتبة الأصوات المخصصة والموسّعة...", "info");
+      const { res, data } = await geminiFetchJson(`${VOICES_URL}?pageSize=100`, { method: "GET" }, key);
+      if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      state.extendedVoices = Array.isArray(data?.voices) ? data.voices : [];
+      populateVoiceDropdowns();
+      toast(`✅ تم جلب ${state.extendedVoices.length} صوتاً من مكتبة Gemini Voices!`, "ok");
+    } catch (err) {
+      toast(`فشل جلب مكتبة الأصوات: ${err.message}`, "err");
+    }
+  }
+
+  async function createDesignedOrRemixedVoice() {
+    const key = await acquireKey();
+    if (!key) return toast("أضف API Key أولاً لاستخدام Voice Design.", "warn");
+    const displayName = $("vd-name").value.trim() || "Custom Studio Voice";
+    const lang = $("vd-lang").value.trim() || "ar-EG";
+    const gender = $("vd-gender").value || "male";
+    const baseVoice = $("vd-base-voice").value.trim();
+    const promptText = $("vd-prompt").value.trim();
+    if (!promptText) return toast("اكتب وصف الشخصية الصوتية بالإنجليزي أولاً.", "warn");
+
+    const promptedObj = { input: promptText };
+    if (baseVoice) promptedObj.base_voice = baseVoice;
+
+    const payload = {
+      store: true, // REQUIRED per 2026 Voices API spec
+      voice: {
+        model: "gemini-3.8-flash-tts",
+        type: "prompted",
+        display_name: displayName,
+        language_code: lang,
+        gender,
+        prompted: promptedObj
+      }
+    };
+
+    try {
+      toast("✨ جاري تصميم/ريمكس الصوت عبر POST /v1beta/voices...", "info");
+      const { res, data } = await geminiFetchJson(VOICES_URL, { method: "POST", body: JSON.stringify(payload) }, key);
+      if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      const vid = data?.id || data?.voice?.id || "";
+      state.lastCreatedVoiceId = vid;
+      $("vd-result-id").textContent = vid || "(created)";
+      const sample = data?.sample_audio || data?.voice?.sample_audio;
+      if (sample?.data) {
+        const blob = new Blob([base64ToUint8(sample.data)], { type: sample.mime_type || "audio/wav" });
+        $("vd-preview-audio").src = URL.createObjectURL(blob);
+      }
+      $("vd-result-box").classList.remove("hidden");
+      toast(`✅ تم إنشاء الصوت وحفظه بنجاح: ${vid}`, "ok");
+    } catch (err) {
+      toast(`فشل Voice Design: ${err.message}`, "err");
+    }
+  }
