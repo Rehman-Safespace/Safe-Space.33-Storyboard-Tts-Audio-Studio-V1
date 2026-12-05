@@ -394,7 +394,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
           <div>
             <h2 class="text-sm sm:text-base font-black text-emerald-300" data-i18n="step2Title">2️⃣ Storyboard Panels — Unlimited Drive Pull + 2-Stage Global 1-to-1 Match</h2>
-            <p class="text-[11px] text-slate-400" data-i18n="step2Sub">Strips Cast Lock noise, analyzes images in 512px HD via Hydrogen 4, and assigns all scenes globally 1-to-1 with instant stop.</p>
+            <p class="text-[11px] text-slate-400" data-i18n="step2Sub">Strips Cast Lock noise, analyzes images in token-optimal 384px (258 tok/img) via Hydrogen 4, and assigns all scenes globally 1-to-1 with instant stop.</p>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
             <select id="opt-image-size" class="rounded-xl bg-slate-900 border border-slate-700 px-2 py-1.5 text-amber-200 font-mono font-bold">
@@ -428,7 +428,7 @@
             <option value="gemini-4-hydrogen" selected>🚀 Gemini 4 Hydrogen (Default • Free)</option>
             <option value="gemini-3.8-flash">🌟 Gemini 3.8 Flash (High Precision • Free)</option>
             <option value="gemini-3.6-flash">⚡ Gemini 3.6 Flash (Stable • Free)</option>
-            <option value="gemini-3.1-pro-preview">🧠 Gemini 3.1 Pro Preview (Deep Vision)</option>
+            <option value="gemini-3.1-pro-preview">🧠 Gemini 3.1 Pro Preview (Paid/Deep)</option>
             <option value="gemini-4-neon">💎 Gemini 4 Neon (Paid)</option>
             <option value="gemini-4-carbon">👑 Gemini 4 Carbon (Paid)</option>
           </select>
@@ -535,6 +535,7 @@
         </div>
       </div>
     </section>
+
 
 <!-- WINDOW 2: GEMINI 3.8 TTS AUDIO STUDIO -->
     <section id="win-tts" class="main-win-panel hidden space-y-4">
@@ -835,10 +836,11 @@
 
   // Text LLM chain (Hydrogen 4 first, strong free-tier models before Lite)
   const TEXT_FALLBACK_CHAIN = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.1-pro-preview", "gemini-4-neon"];
-  // Vision & Global Matching chain — STRICTLY NO 3.5-flash-lite (high precision only!)
-  const VISION_FALLBACK_CHAIN = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.1-pro-preview"];
+  // Vision & Global Matching chain — Free-tier friendly high-precision models only (no Pro limit:0, no weak 3.5-flash-lite)
+  const VISION_FALLBACK_CHAIN = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"];
   const TTS_FALLBACK_CHAIN = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
-  const XHIGH_MODELS = new Set(["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon"]);
+  // Per official Thinking doc: only gemini-4-hydrogen & gemini-4-neon support xhigh (gemini-4-carbon max is high)
+  const XHIGH_MODELS = new Set(["gemini-4-hydrogen", "gemini-4-neon"]);
   const MINIMAL_MODELS = new Set(["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]);
 
   const VOICES_30 = [
@@ -892,7 +894,8 @@
     agentEnvId: null, agentPrevId: null, agentActiveId: null, agentSessionKey: null, agentLastOutput: "",
     lastCreatedVoiceId: "", logEvents: [], logApiReqs: 0, logErrors: 0, logCollapsed: false,
     confirmClearScenesAt: 0, lastImageOrderBackup: null, dragSourceIdx: -1,
-    analysisRunning: false, analysisCancelled: false, analysisAbortCtrl: null
+    analysisRunning: false, analysisCancelled: false, analysisAbortCtrl: null,
+    visionCardCache: new Map() // Caches Stage-1 visual cards so retries spend 0 quota on completed images
   };
 
   // Null-safe DOM helpers
@@ -1670,22 +1673,15 @@
           const st = state.keyModelHealth.get(kmId(k, curModel));
           const rem = st ? Math.max(0, Math.ceil(((st.until || 0) - now) / 1000)) : 0;
           const badge = rem > 0 ? (st.status === "exhausted" ? `<span class="text-rose-300">DAILY QUOTA (${Math.ceil(rem / 60)}m)</span>` : `<span class="text-amber-300">Cooldown ${rem}s</span>`) : `<span class="text-emerald-300">READY</span>`;
-          return `<div class="flex justify-between py-0.5 border-b border-slate-800/60"><span>${esc(maskKey(k, i))}</span><span>${badge} | 429s: ${st?.hits429 || 0}</span></div>`;
-        }).join("");
-      }
-    }
-    updateDynUI();
-  }
-
-  async function acquireKey(model = "*", { signal = null, forceNext = false } = {}) {
+  async function acquireKey(model = "*", { signal = null, forceNext = false, maxWaitMs = 68000, minPaceMs = 0 } = {}) {
     syncKeys();
     const pool = getActivePoolKeys();
     if (!pool.length) return null;
-    const pacingMs = getDynParams().keyPacingSec * 1000;
+    const pacingMs = Math.max(minPaceMs, getDynParams().keyPacingSec * 1000);
     const now = Date.now();
     const startIdx = (forceNext || state.keyRotationMode === "smart_rotate") ? ((state.keyCursor + 1) % pool.length) : (state.keyCursor % pool.length);
 
-    let bestKey = null, bestIdx = -1, earliestWait = Infinity;
+    let bestKey = null, bestIdx = -1, earliestWait = Infinity, waitIsCooldown = false;
     for (let offset = 0; offset < pool.length; offset++) {
       if (signal?.aborted) throw new Error("USER_ABORTED");
       const idx = (startIdx + offset) % pool.length;
@@ -1697,18 +1693,25 @@
       const paceUntil = (st?.lastUsed && pacingMs > 0) ? (st.lastUsed + pacingMs) : 0;
       const readyAt = Math.max(cdUntil, paceUntil);
       if (readyAt <= now) {
-        bestKey = k; bestIdx = idx; earliestWait = 0;
+        bestKey = k; bestIdx = idx; earliestWait = 0; waitIsCooldown = false;
         break;
       }
       const waitMs = readyAt - now;
-      if (waitMs < earliestWait && waitMs <= 15000) {
-        earliestWait = waitMs; bestKey = k; bestIdx = idx;
+      if (waitMs < earliestWait && waitMs <= maxWaitMs) {
+        earliestWait = waitMs; bestKey = k; bestIdx = idx; waitIsCooldown = cdUntil > paceUntil;
       }
     }
     if (!bestKey) return null;
     if (earliestWait > 0) {
-      await sleep(earliestWait);
-      if (signal?.aborted) throw new Error("USER_ABORTED");
+      const waitSec = Math.ceil(earliestWait / 1000);
+      addLog(`⏳ ${waitIsCooldown ? "RPM cooldown" : "Quota pacing"}: waiting ${waitSec}s for ${model}...`, "warn");
+      const endAt = Date.now() + earliestWait;
+      while (Date.now() < endAt) {
+        if (signal?.aborted || state.analysisCancelled) throw new Error("USER_ABORTED");
+        const rem = Math.max(1, Math.ceil((endAt - Date.now()) / 1000));
+        setTxt("drive-pull-status-text", `⏳ ${waitIsCooldown ? "RPM Cooldown" : "Quota Pacing"} (${model}): resuming in ${rem}s...`);
+        await sleep(Math.min(1000, endAt - Date.now()));
+      }
     }
     state.keyCursor = bestIdx;
     const prev = state.keyModelHealth.get(kmId(bestKey, model)) || { hits429: 0 };
@@ -1889,101 +1892,101 @@
           addLog(`❌ ${m}: ${lastErr.message}`, "err");
           demoteModel(m, `HTTP ${res.status}`);
           break;
-        }
-
-        const txt = getGcText(data);
-        if (!txt) { lastErr = new Error(`Empty response from ${m}`); break; }
-        recordKeySuccess(key, m);
-        return { text: txt, modelUsed: m, thinkingUsed: lvl, route: "generateContent" };
-      }
-    }
-    throw lastErr || new Error("ALL_LLM_MODELS_FAILED");
-  }
-
-  // High-Precision Multimodal Vision Caller (75s timeout + Sticky Circuit Breaker + NO weak 3.5-flash-lite!)
-  async function callVisionLlm({ parts, jsonSchema, model = null, thinkingLevel = "LOW", signal = null, timeoutMs = 75000 }) {
+  // High-Precision Multimodal Vision Caller (Interactions API Primary + 16K Token Cap + Smart RPM Cooldown Recovery)
+  async function callVisionLlm({ parts, jsonSchema, model = null, thinkingLevel = "LOW", signal = null, timeoutMs = 85000, minPaceMs = 0 }) {
     const base = normVisionModel(model || getVal("opt-vision-model", "gemini-4-hydrogen"));
     const cands = orderWithCircuitBreaker(base, VISION_FALLBACK_CHAIN);
     let lastErr = null;
 
-    for (let mi = 0; mi < cands.length; mi++) {
-      if (signal?.aborted || state.analysisCancelled) throw new Error("USER_ABORTED");
-      const m = cands[mi], lvl = safeThink(m, thinkingLevel);
-      const poolLen = Math.max(1, getActivePoolKeys().length);
-      let tries = poolLen, retries5xx = 1;
+    // Two passes: Pass 0 tries immediately ready keys/models (maxWaitMs: 8s); Pass 1 waits out short RPM cooldowns (up to 68s)
+    for (let pass = 0; pass < 2; pass++) {
+      const allowWaitMs = pass === 0 ? Math.max(8000, minPaceMs + 1000) : 68000;
 
-      while (tries > 0) {
+      for (let mi = 0; mi < cands.length; mi++) {
         if (signal?.aborted || state.analysisCancelled) throw new Error("USER_ABORTED");
-        const key = await acquireKey(m, { signal, forceNext: tries < poolLen });
-        if (!key) { lastErr = new Error(`NO_READY_KEY_FOR_${m}`); break; }
+        const m = cands[mi], lvl = safeThink(m, thinkingLevel);
+        const poolLen = Math.max(1, getActivePoolKeys().length);
+        let tries = poolLen, retries5xx = 1;
 
-        const gcCfg = {
-          thinkingConfig: { thinkingLevel: lvl },
-          maxOutputTokens: 8192,
-          responseMimeType: "application/json",
-          responseJsonSchema: jsonSchema
-        };
-        addLog(`👁️ Vision [${m} | thinking=${lvl}]...`, "info");
+        while (tries > 0) {
+          if (signal?.aborted || state.analysisCancelled) throw new Error("USER_ABORTED");
+          const key = await acquireKey(m, { signal, forceNext: tries < poolLen, maxWaitMs: allowWaitMs, minPaceMs });
+          if (!key) { lastErr = new Error(`NO_READY_KEY_FOR_${m}`); break; }
 
-        let res, data;
-        try {
-          ({ res, data } = await gFetch(
-            `${BASE_V1BETA}/models/${encodeURIComponent(m)}:generateContent`,
-            { method: "POST", body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: gcCfg }), signal, timeoutMs },
-            key
-          ));
-        } catch (netErr) {
-          if (netErr.message === "USER_ABORTED") throw netErr;
-          lastErr = netErr;
-          demoteModel(m, netErr.message);
-          break;
-        }
-
-        if (res.status === 400 || res.status === 404) {
-          addLog(`🔄 Trying Interactions API for Vision (${m})...`, "warn");
+          addLog(`👁️ Vision [${m} | thinking=${lvl}] via Interactions API...`, "info");
           const intInput = parts.map((p) => p.inlineData
             ? { type: "image", data: p.inlineData.data, mime_type: p.inlineData.mimeType }
             : { type: "text", text: p.text });
+
+          let res, data, routeUsed = "interactions";
           try {
-            const r2 = await gFetch(INTERACTIONS_URL, {
-              method: "POST",
-              body: JSON.stringify({
-                model: m, input: intInput,
-                generation_config: { thinking_level: lvl.toLowerCase(), max_output_tokens: 8192 },
-                response_format: { type: "text", mime_type: "application/json", schema: jsonSchema }
-              }),
-              signal, timeoutMs
-            }, key);
-            if (r2.res.ok) {
-              const tOut = getIntText(r2.data);
-              if (tOut) { recordKeySuccess(key, m); return { text: tOut, modelUsed: m }; }
+            ({ res, data } = await gFetch(
+              INTERACTIONS_URL,
+              {
+                method: "POST",
+                headers: { "Api-Revision": "2026-05-20" },
+                body: JSON.stringify({
+                  model: m,
+                  input: intInput,
+                  generation_config: { thinking_level: lvl.toLowerCase(), max_output_tokens: 16384 },
+                  response_format: { type: "text", mime_type: "application/json", schema: jsonSchema }
+                }),
+                signal,
+                timeoutMs
+              },
+              key
+            ));
+          } catch (netErr) {
+            if (netErr.message === "USER_ABORTED") throw netErr;
+            lastErr = netErr;
+            demoteModel(m, netErr.message);
+            break;
+          }
+
+          // Fallback to generateContent ONLY if Interactions rejects payload format (400/404)
+          if (res.status === 400 || res.status === 404) {
+            addLog(`🔄 Fallback to generateContent for Vision (${m})...`, "warn");
+            routeUsed = "generateContent";
+            const gcCfg = {
+              thinkingConfig: { thinkingLevel: lvl },
+              maxOutputTokens: 16384,
+              responseMimeType: "application/json",
+              responseJsonSchema: jsonSchema
+            };
+            try {
+              const r2 = await gFetch(
+                `${BASE_V1BETA}/models/${encodeURIComponent(m)}:generateContent`,
+                { method: "POST", body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: gcCfg }), signal, timeoutMs },
+                key
+              );
+              res = r2.res; data = r2.data;
+            } catch (netErr2) {
+              if (netErr2.message === "USER_ABORTED") throw netErr2;
+              lastErr = netErr2; demoteModel(m, netErr2.message); break;
             }
-            res = r2.res; data = r2.data;
-          } catch (netErr2) {
-            if (netErr2.message === "USER_ABORTED") throw netErr2;
-            lastErr = netErr2; demoteModel(m, netErr2.message); break;
           }
-        }
 
-        if (!res.ok) {
-          const errMsg = data?.error?.message || JSON.stringify(data).slice(0, 200);
-          const { kind, waitSec } = classifyApiError(res.status, errMsg, res.headers);
-          lastErr = new Error(`HTTP ${res.status}: ${errMsg}`);
-          if (kind === "invalid" || kind === "exhausted" || kind === "cooldown") {
-            reportKeyFailure(key, m, kind, waitSec, errMsg);
-            if ([500, 502, 503, 504].includes(res.status) && retries5xx-- > 0) { await sleep(2000); continue; }
-            tries--;
-            continue;
+          if (!res.ok) {
+            const errMsg = data?.error?.message || JSON.stringify(data).slice(0, 200);
+            const { kind, waitSec } = classifyApiError(res.status, errMsg, res.headers);
+            lastErr = new Error(`HTTP ${res.status}: ${errMsg}`);
+            if (kind === "invalid" || kind === "exhausted" || kind === "cooldown") {
+              reportKeyFailure(key, m, kind, waitSec, errMsg);
+              addLog(`⚠️ Vision ${m} [${kind}${waitSec ? ` ${waitSec}s` : ""}]: ${errMsg.slice(0, 120)}`, "warn");
+              if ([500, 502, 503, 504].includes(res.status) && retries5xx-- > 0) { await sleep(2000); continue; }
+              tries--;
+              continue;
+            }
+            addLog(`❌ Vision ${m}: ${lastErr.message}`, "err");
+            demoteModel(m, `HTTP ${res.status}`);
+            break;
           }
-          addLog(`❌ Vision ${m}: ${lastErr.message}`, "err");
-          demoteModel(m, `HTTP ${res.status}`);
-          break;
-        }
 
-        const txt = getGcText(data);
-        if (!txt) { lastErr = new Error(`Empty vision response from ${m}`); break; }
-        recordKeySuccess(key, m);
-        return { text: txt, modelUsed: m };
+          const txt = routeUsed === "interactions" ? getIntText(data) : getGcText(data);
+          if (!txt) { lastErr = new Error(`Empty vision response from ${m}`); break; }
+          recordKeySuccess(key, m);
+          return { text: txt, modelUsed: m };
+        }
       }
     }
     throw lastErr || new Error("ALL_VISION_MODELS_FAILED");
@@ -2018,7 +2021,6 @@
     }
     throw lastErr || new Error("INTERACTIONS_FAILED");
   }
-
 // ===========================================================================
   // 6. AUDIO ENCODING & GEMINI 3.5 TRANSCRIBE
   // ===========================================================================
@@ -2329,12 +2331,12 @@
     return { matrix, reasons };
   }
 
-  // Upgraded HD 512x288 JPEG (0.78 quality) so Hydrogen 4 reads details, characters & props accurately!
+  // Official Gemini Token-Optimal 384x216 JPEG: both dims <= 384px = flat 258 tokens/image (6x cheaper than 512x288!)
   function makeVisionThumb(dataUrl, labelNum) {
     return new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
-        const w = 512, h = 288;
+        const w = 384, h = 216;
         const c = document.createElement("canvas"); c.width = w; c.height = h;
         const ctx = c.getContext("2d");
         ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, h);
@@ -2342,10 +2344,10 @@
         let dw = w, dh = h;
         if (ir > cr) { dw = w; dh = w / ir; } else { dh = h; dw = h * ir; }
         ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
-        ctx.fillStyle = "rgba(0,0,0,0.82)"; ctx.fillRect(6, 6, 86, 28);
-        ctx.fillStyle = "#fde047"; ctx.font = "bold 16px monospace"; ctx.textAlign = "left";
-        ctx.fillText(`IMG_${labelNum}`, 12, 25);
-        const out = c.toDataURL("image/jpeg", 0.78);
+        ctx.fillStyle = "rgba(0,0,0,0.82)"; ctx.fillRect(4, 4, 70, 24);
+        ctx.fillStyle = "#fde047"; ctx.font = "bold 14px monospace"; ctx.textAlign = "left";
+        ctx.fillText(`IMG_${labelNum}`, 9, 21);
+        const out = c.toDataURL("image/jpeg", 0.76);
         resolve(out.slice(out.indexOf("base64,") + 7));
       };
       img.onerror = () => resolve("");
@@ -2362,25 +2364,7 @@
       p[0] = i; let j0 = 0;
       const minv = new Float64Array(n + 1).fill(INF), used = new Uint8Array(n + 1);
       do {
-        used[j0] = 1; const i0 = p[j0]; let delta = INF, j1 = 0;
-        for (let j = 1; j <= n; j++) {
-          if (used[j]) continue;
-          const sc = (i0 - 1 < rows && j - 1 < cols) ? (scoreMatrix[i0 - 1][j - 1] || 0) : 0;
-          const cur = (1000 - sc) - u[i0] - v[j];
-          if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
-          if (minv[j] < delta) { delta = minv[j]; j1 = j; }
-        }
-        for (let j = 0; j <= n; j++) { if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta; }
-        j0 = j1;
-      } while (p[j0] !== 0);
-      do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0 !== 0);
-    }
-    const assign = new Int32Array(rows).fill(-1);
-    for (let j = 1; j <= n; j++) if (p[j] > 0 && p[j] <= rows && j <= cols) assign[p[j] - 1] = j - 1;
-    return assign;
-  }
-
-  // Stage 1 Helper: Extract structured Visual Cards for a subset of images (3 HD 512px images per batch)
+  // Stage 1 Helper: Extract structured Visual Cards (10 token-optimal 384px images/batch + 0-quota cache!)
   async function extractVisualCards(realPool, targetIndices, visionModel, signal) {
     const cardSchema = {
       type: "object",
@@ -2405,14 +2389,30 @@
     };
 
     const cards = new Map();
-    const bSize = 3; // 3 HD 512px images/batch -> fast, sharp, zero timeout!
-    for (let q = 0; q < targetIndices.length; q += bSize) {
+    const uncached = [];
+    for (const imgIdx of targetIndices) {
+      const ck = `${realPool[imgIdx].name}::${realPool[imgIdx].dataUrl.length}`;
+      if (state.visionCardCache.has(ck)) {
+        cards.set(imgIdx, state.visionCardCache.get(ck));
+      } else {
+        uncached.push(imgIdx);
+      }
+    }
+    if (cards.size > 0) {
+      addLog(`♻️ Reused ${cards.size}/${targetIndices.length} cached visual card(s) (0 API quota used).`, "ok");
+    }
+    if (!uncached.length) return cards;
+
+    // 10 images * 258 tokens = ~2,580 tokens/call (~150KB) -> 35 images take ONLY 4 API calls!
+    const bSize = 10;
+    const paceMs = getActivePoolKeys().length <= 1 ? 6500 : 1500;
+    for (let q = 0; q < uncached.length; q += bSize) {
       if (state.analysisCancelled || signal.aborted) throw new Error("USER_ABORTED");
-      const batch = targetIndices.slice(q, q + bSize);
-      const pct = Math.min(72, Math.round(8 + ((q + 1) / targetIndices.length) * 64));
+      const batch = uncached.slice(q, q + bSize);
+      const pct = Math.min(72, Math.round(8 + ((q + 1) / uncached.length) * 64));
       if ($("drive-pull-bar")) $("drive-pull-bar").style.width = `${pct}%`;
-      setTxt("drive-pull-status-text", `👁️ Stage 1/2 — Reading visuals (${q + 1}→${q + batch.length} / ${targetIndices.length})...`);
-      setLogOp("Stage 1 Vision", q, targetIndices.length, true);
+      setTxt("drive-pull-status-text", `👁️ Stage 1/2 — Reading visuals (${q + 1}→${q + batch.length} / ${uncached.length})...`);
+      setLogOp("Stage 1 Vision", q, uncached.length, true);
 
       const parts = [{
         text: `Analyze these ${batch.length} comic storyboard images labeled IMG_<id>.
@@ -2431,22 +2431,24 @@ For each image return an objective visual description card:
         parts.push({ inlineData: { mimeType: "image/jpeg", data: b64 } });
       }
 
-      const r = await callVisionLlm({ parts, jsonSchema: cardSchema, model: visionModel, thinkingLevel: "LOW", signal, timeoutMs: 75000 });
+      const r = await callVisionLlm({ parts, jsonSchema: cardSchema, model: visionModel, thinkingLevel: "LOW", signal, timeoutMs: 85000, minPaceMs: paceMs });
       const parsed = parseJsonSafe(r.text);
       (Array.isArray(parsed?.cards) ? parsed.cards : []).forEach((c) => {
         const idx = Number(c.imgIndex);
         if (Number.isInteger(idx) && idx >= 0 && idx < realPool.length) {
-          cards.set(idx, {
+          const cardObj = {
             characters: String(c.characters || ""),
             action: String(c.action || ""),
             props: String(c.props || ""),
             setting: String(c.setting || ""),
             summary: String(c.summary || "")
-          });
+          };
+          cards.set(idx, cardObj);
+          state.visionCardCache.set(`${realPool[idx].name}::${realPool[idx].dataUrl.length}`, cardObj);
         }
       });
-      setLogOp("Stage 1 Vision", q + batch.length, targetIndices.length, true);
-      addLog(`✅ Stage 1 Visual Cards (${q + 1}→${q + batch.length}/${targetIndices.length}) via ${r.modelUsed}`, "ok");
+      setLogOp("Stage 1 Vision", q + batch.length, uncached.length, true);
+      addLog(`✅ Stage 1 Visual Cards (${q + 1}→${q + batch.length}/${uncached.length}) via ${r.modelUsed}`, "ok");
     }
     return cards;
   }
@@ -2694,8 +2696,8 @@ ${JSON.stringify(cleanScenes)}`;
           },
           required: ["results"]
         };
-
-        const bSize = 3;
+        const bSize = 10;
+        const paceMs = getActivePoolKeys().length <= 1 ? 6500 : 1500;
         for (let k = 0; k < valTargets.length; k += bSize) {
           if (state.analysisCancelled || signal.aborted) throw new Error("USER_ABORTED");
           const batch = valTargets.slice(k, k + bSize);
@@ -2723,7 +2725,7 @@ Return JSON {results:[{sceneNumber, status:"ok"|"warn"|"fail", score:0..100, vis
             parts.push({ inlineData: { mimeType: "image/jpeg", data: b64 } });
           }
 
-          const r = await callVisionLlm({ parts, jsonSchema: valSchema, model: visionModel, thinkingLevel: "LOW", signal, timeoutMs: 75000 });
+          const r = await callVisionLlm({ parts, jsonSchema: valSchema, model: visionModel, thinkingLevel: "LOW", signal, timeoutMs: 85000, minPaceMs: paceMs });
           const parsed = parseJsonSafe(r.text);
           (Array.isArray(parsed?.results) ? parsed.results : []).forEach((item) => {
             const scIdx = Number(item.sceneNumber) - 1;
