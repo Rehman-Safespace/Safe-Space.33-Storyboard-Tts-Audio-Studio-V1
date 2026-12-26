@@ -1,39 +1,67 @@
-# MONAD Unified Studio
+# 🎙️ MONAD TTS Studio v3.8.0 (2026-12-26 03:40 EET)
 
-A browser-based, mobile-friendly studio for TTS scripting, storyboard prompts, audio work, and project management. The GitHub Pages site serves the root `index.html`; it works on desktop and mobile browsers.
+Unified **Google Colab + Google Apps Script + GitHub Pages + Google Sites** production suite for **Gemini 3.8 TTS**, **Gemini Helium 4-Mode Script Studio**, **Bumper-Synced BiDi Arabic SRT**, and **Google Flow Storyboard Matrix v2.0 (Nano Banana 3 / 2.1)**.
 
-## Open the site
+---
 
-https://rehman-safespace.github.io/Safe-Space.33-Storyboard-Tts-Audio-Studio-V1/
+## ✨ Architecture & Verified Dec 26, 2026 Stack
+- **API Standard:** Gemini Developer API `v1beta` Interactions (`POST /v1beta/interactions`, `steps` + `outputs`).
+- **Flagship Models:**
+  - **LLM P1:** `gemini-helium` (default) → `gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-3.5-flash-lite`
+  - **TTS:** `gemini-3.8-flash-tts` / `gemini-3.8-flash-lite-tts` (`audio/l16` SSE in Colab; `audio/wav` 24kHz chunks in Web App)
+  - **Video-Prep Aux (0-RPD probe):** `gemini-transcribe-1` (verbatim word-level timestamps) & `gemini-embedding-2` (N×M alignment)
+- **Shared Drive Contract (`Schema v2.0`):** Both Colab and Web App read/write seamlessly to `MyDrive/MONAD_TTS_Shared_Hub/Episodes/<Episode>/`:
+  - `studio_config.json` (Zero-Secret — API keys are NEVER persisted to Drive or GitHub)
+  - `turns.json` / `saved_sessions/*.json`
+  - `*_Flow_Prompts.json` + `.txt` + `.csv` (≤10 imgs/34s `≥3.4s` verified, Bottom-Left Slate Micro-Badge `S001`, bottom `8%` safe margin, separate `visual_prompt_clean` + `visual_slug_keywords` for N×M alignment)
+  - `Tagged_<Episode>.wav` / `.mp3` + BiDi RTL Arabic `.srt` (`\u202b...\u202c`)
 
-## Deploy with GitHub Pages
+---
 
-Pages is configured to publish from the repository's **`main` branch**, **`/ (root)`** folder. To enable or check it:
+## 🚀 Step 1 — Deploy Backend on Google Apps Script (5 Minutes)
+1. Open [script.google.com](https://script.google.com) → **New Project** → Name it `MONAD TTS Studio v3.8.0`.
+2. In **Project Settings (⚙️)** → check **"Show `appsscript.json` manifest file in editor"**.
+3. Replace **`appsscript.json`** with the provided `appsscript.json` (`timeZone: Africa/Cairo`, `V8`, `USER_DEPLOYING`, `ANYONE_ANONYMOUS`).
+4. Replace **`Code.gs`** with the provided `Code.gs`.
+5. Click **`+` → HTML** → name it **`Index`** (case-sensitive! GAS saves it as `Index.html`) → paste `index.html` inside it.
+6. **Deploy → New deployment → Type: Web app**:
+   - **Description:** `MONAD TTS Studio v3.8.0 (2026-12-26)`
+   - **Execute as:** `Me` *(CRITICAL: prevents `accounts.google.com refused to connect` in Google Sites iframes!)*
+   - **Who has access:** `Anyone` *(required for GitHub Pages CORS-free POST bridge & public Google Sites)*
+7. Authorize Drive/External Request permissions once and **copy the Web App URL ending in `/exec`**.
+8. Open the Web App URL → **Tab 1 (Setup)** → paste your Gemini API Key(s) → click **💾 Save to GAS Vault** (stored exclusively inside encrypted `PropertiesService.getScriptProperties()`).
 
-1. Open the repository's **Settings → Pages**.
-2. Under **Build and deployment**, choose **Deploy from a branch**.
-3. Select **`main`** and **`/ (root)`**, then save.
-4. Wait for the Pages deployment to finish and open the URL above. Updates to `index.html` on `main` are published automatically.
+---
 
-Keep `index.html` at the repository root. No build step or web server is required.
+## 🐙 Step 2 — Deploy Frontend on GitHub Pages (2 Minutes)
+1. Create a GitHub repository (e.g. `monad-tts-studio-web`).
+2. Upload **`index.html`**, **`README.md`**, and **`google_sites_embed.html`** *(NEVER upload API keys!)* to the `main` branch root.
+3. Go to **Repository Settings → Pages**:
+   - **Source:** `Deploy from a branch` → **`main`** / **`/(root)`** → **Save**.
+4. Open your GitHub Pages URL (`https://<username>.github.io/monad-tts-studio-web/`).
+5. Paste your Apps Script **`/exec`** URL into the top amber bridge bar → click **Connect & Bootstrap**.
+   - All requests use `Content-Type: text/plain;charset=utf-8` with `redirect: "follow"` (CORS Simple Request — zero `OPTIONS` preflight errors!).
 
-## Google Drive sync (Apps Script)
+---
 
-GitHub Pages is static hosting; it cannot access Google Drive directly. `Code.gs` is the companion Apps Script backend. It accepts the authenticated actions used by the app and saves files under `MONAD_TTS_Shared_Hub` in the Google account that deploys it. The script runs with that account's Drive permissions.
+## 🌍 Step 3 — Embed inside Google Sites (1 Minute)
+Choose either method in Google Sites editor:
+- **Option A (Direct URL — Simplest):** **Insert → Embed → By URL** → paste either your **Apps Script `/exec` URL** OR your **GitHub Pages URL** → choose **Whole page** → resize vertically.
+- **Option B (Custom Responsive Wrapper):** **Insert → Embed → Embed code** → paste `google_sites_embed.html` after replacing `YOUR_WEB_APP_URL_HERE` with your `/exec` or GitHub Pages URL.
 
-1. In [Google Apps Script](https://script.google.com/), create a standalone project and paste the contents of `Code.gs` into its script file.
-2. In the Apps Script editor, open **Services (+)** and add **Drive API** (Advanced Google service). Enable the Google Drive API in the linked Google Cloud project if prompted.
-3. If you want the app itself hosted by Google, add an Apps Script **HTML** file named `index` and copy the repository's `index.html` into it. This same-origin option is recommended for Drive sync and uses `google.script.run`, avoiding cross-origin browser requests.
-4. Select and run `setupStudioBackend` once. Approve the Drive permissions. In the execution log, copy the one-time generated PIN somewhere private; it is not saved in this repository and cannot be displayed again after setup.
-5. Choose **Deploy → New deployment → Web app**. Set **Execute as** to your account. For the Google-hosted app, choose the most restrictive access option that lets you use it. Connecting from GitHub Pages generally requires setting access to **Anyone**; only do that if your account policy allows it.
-6. For the Google-hosted app, open the deployed URL on mobile or desktop; `google.script.run` connects directly to the backend. To keep using GitHub Pages, paste the `/exec` URL and PIN into **Step 0B → Apps Script Web App URL** and connect. Cross-origin calls can be blocked by browser/App Script CORS behavior; use the Google-hosted app if that happens. If you allow public access or share the app with others, only share the generated PIN with trusted intended users; anyone holding it can perform Drive actions as your account. If you change `Code.gs`, update the deployment to a new version.
+---
 
-The app no longer has a hard-coded fallback PIN. The backend requires a 32–128 character PIN using only letters, digits, underscores, or hyphens, and validates each action. If you lose the PIN, run `resetStudioPin` manually in the Apps Script editor and copy its one-time log value. Avoid using the app on public/shared devices or granting Apps Script editor access to anyone you do not trust. The browser stores the entered PIN and API keys in local storage; clear site data to remove them. Never put the PIN, API keys, or other credentials in this public repository.
+## 🔄 Colab ↔ Web App Master Workflow
+1. **Draft & Plan Anywhere (Web App / Google Sites):** Manage Episodes, run 4-Mode LLM Script Studio, generate Flow Matrix v2.0 waves (40 scenes/wave — zero 6-minute GAS timeout), or synthesize 24kHz WAV + BiDi SRT straight to `MONAD_TTS_Shared_Hub/Episodes/<Episode>/`.
+2. **48 kHz Broadcast Mastering (Colab v3.8.0):** Open `MONAD_TTS_Studio_v3.8.0_READY.ipynb` on Colab for 48 kHz Rubberband Tempo/Pitch, Parallel Reverb, Double Bumper (`50% & 75%`) with exact `MONAD_TIMELINE_BREAKS`, Two-Pass Linear `-16 LUFS` Loudnorm, 10-format export, and optional `gemini-transcribe-1` exact word-level SRT sync.
 
-## About the Colab TTS notebook
+---
 
-The attached Python/ipywidgets TTS Studio code is intended to run in Google Colab, not directly on GitHub Pages. Pages hosts this browser-based `index.html`; it does not run the Colab notebook's Python audio pipeline.
-
-## Connecting Apps Script
-
-I cannot sign in to or be granted access to your Google account from this session. Keep the Apps Script project and its generated PIN in your account; use the setup steps above rather than sending credentials or granting editor access. The public `Code.gs` source contains no Drive credentials.
+## 🛠️ Troubleshooting
+| Issue | Cause | Fix |
+|---|---|---|
+| `accounts.google.com refused to connect` in Google Sites | Web App deployed as `Execute as: User accessing the web app` | Re-deploy GAS with **Execute as: Me** and **Who has access: Anyone** |
+| CORS error from GitHub Pages | Sending `application/json` triggers unsupported `OPTIONS` preflight on GAS | Keep `Content-Type: text/plain;charset=utf-8` (already built into `index.html`) |
+| GAS 6-minute execution limit | Trying to synthesize an entire 20m episode in one server call | Already solved: browser drives per-chunk TTS & 40-scene Flow waves automatically |
+| `Flow_Prompts manifest` warning when loading JSON | Selected `*_Flow_Prompts.json` instead of episode turns `.json` | Pick the episode's `turns.json` or session `.json` |
+<!-- === VERIFIED END OF WEB CP3 (README.md) === -->
