@@ -1,965 +1,786 @@
 /**
- * ====================================================================================================
- * MONAD TTS Studio Web App v4.0.1 (2026-12-24 22:51 EET / 20:51 UTC) — FINAL COMPLETE Code.gs
- * ====================================================================================================
- * Platform: Google Apps Script (V8 Runtime) + Drive API v3 Advanced Service
- * Compatible Hosts:
- *   1. Native Google Apps Script Web App (google.script.run + ALLOWALL)
- *   2. GitHub Pages Frontend + Google Sites HTTPS Embed (Zero-CORS POST text/plain + APP_SECRET)
- * Tracked Enhancements:
- *   - GAS-001..GAS-006: Serial GAS-safe chunks, PropertiesService keys, Dual-Host, Zero-CORS, Drive v3 Shortcuts, LRU/TTL Cache
- *   - GAS-007: normalizeDriveFolderHint_() transparently strips Colab mount prefixes (/content/drive/MyDrive/ & My Drive/)
- *   - GAS-008: LockService.getScriptLock() guard on config saves preventing concurrent overwrite races
- * ====================================================================================================
+ * MONAD TTS Studio Web v3.8.0 (2026-12-26 02:46 EET / 00:46 UTC) — Google Apps Script Backend
+ * =================================================================================================
+ * Official Baseline Verified (Dec 26, 2026):
+ *   - Gemini Developer API v1beta Interactions (`POST /v1beta/interactions`, `steps` + `outputs`)
+ *   - LLM Default: `gemini-helium` (fallback cascade: `gemini-4-hydrogen`, `gemini-3.8-flash`, ...)
+ *   - TTS Flagships: `gemini-3.8-flash-tts`, `gemini-3.8-flash-lite-tts` (`audio/wav` 24kHz)
+ *   - Video-Prep Aux Models: `gemini-transcribe-1`, `gemini-embedding-2` (0-RPD GET probe)
+ *   - Flow Matrix v2.0 (Nano Banana 3 / 2.1): <=10 imgs/34s, Bottom-Left Slate `S001`, N×M fields
+ *   - Dual-Mode Web App: Google Apps Script / Google Sites iframe (ALLOWALL) + GitHub Pages (CORS-free POST)
+ *   - Zero-Secret Hygiene: API keys stored ONLY in `PropertiesService.getScriptProperties()`
  */
 
-const STUDIO_VERSION = 'v4.0.1';
-const STUDIO_BUILD_TS = '2026-12-24 22:51 EET (20:51 UTC)';
-const DEFAULT_HUB_FOLDER = 'MONAD_TTS_Shared_Hub';
-const DEFAULT_SKILLS_FOLDER = 'Gemini Skills/Gemini Skills';
-const EPISODES_DIR_NAME = 'Episodes';
-const SAVED_SESSIONS_DIR_NAME = 'saved_sessions';
-const CHUNK_CACHE_DIR_NAME = 'chunk_cache';
-const DEFAULT_RIGHTS_TAG = 'Safe Space Audio Creation original';
+const STUDIO_VERSION = "v3.8.0";
+const STUDIO_BUILD_TS = "2026-12-26 02:46 EET";
+const SCHEMA_VERSION = "2.0";
+const DEFAULT_HUB_FOLDER = "MONAD_TTS_Shared_Hub";
+const EPISODES_SUBDIR = "Episodes";
+const SESSIONS_SUBDIR = "saved_sessions";
+const DEFAULT_RIGHTS_TAG = "Safe Space Audio Creation original";
+const INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
+const MODELS_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models/";
 
-const MODEL_THINKING_SUPPORT = {
-  'gemini-helium':         { default: 'high',    uiDefault: 'minimal', supported: ['minimal', 'low', 'medium', 'high', 'xhigh'], tier: 'FREE' },
-  'gemini-4-hydrogen':     { default: 'high',    uiDefault: 'low',     supported: ['low', 'medium', 'high', 'xhigh'],            tier: 'FREE' },
-  'gemini-3.8-flash':      { default: 'medium',  uiDefault: 'low',     supported: ['low', 'medium', 'high'],                     tier: 'FREE' },
-  'gemini-3.6-flash':      { default: 'medium',  uiDefault: 'minimal', supported: ['minimal', 'low', 'medium', 'high'],          tier: 'FREE' },
-  'gemini-3.5-flash-lite': { default: 'minimal', uiDefault: 'minimal', supported: ['minimal', 'low', 'medium', 'high'],          tier: 'FREE' },
-  'gemini-3.1-flash-lite': { default: 'minimal', uiDefault: 'minimal', supported: ['minimal', 'low', 'medium', 'high'],          tier: 'FREE' },
-  'gemini-4-neon':         { default: 'high',    uiDefault: 'medium',  supported: ['low', 'medium', 'high', 'xhigh'],            tier: 'PAID' },
-  'gemini-4-carbon':       { default: 'medium',  uiDefault: 'medium',  supported: ['low', 'medium', 'high', 'xhigh'],            tier: 'PAID' }
-};
+const PROP_PRIMARY_KEY = "MONAD_GEMINI_PRIMARY_KEY";
+const PROP_BACKUP_KEYS = "MONAD_GEMINI_BACKUP_KEYS";
+const PROP_HUB_NAME = "MONAD_DRIVE_HUB_FOLDER";
+const PROP_SKILLS_NAME = "MONAD_SKILLS_FOLDER";
 
-const PREFERRED_LLM_CASCADE = [
-  ['gemini-helium', 'minimal'], ['gemini-helium', 'low'],
-  ['gemini-4-hydrogen', 'low'], ['gemini-3.8-flash', 'low'],
-  ['gemini-3.6-flash', 'minimal'], ['gemini-3.5-flash-lite', 'minimal'],
-  ['gemini-3.1-flash-lite', 'minimal'], ['gemini-4-neon', 'low']
+const FREE_LLM_CASCADE = [
+  { model: "gemini-helium", level: "minimal" },
+  { model: "gemini-4-hydrogen", level: "low" },
+  { model: "gemini-3.8-flash", level: "low" },
+  { model: "gemini-3.6-flash", level: "minimal" },
+  { model: "gemini-3.5-flash-lite", level: "minimal" },
 ];
-
-const TTS_MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'];
+const PAID_LLM_EXTRA = [{ model: "gemini-4-neon", level: "low" }];
+const TTS_CASCADE = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
+const VIDEO_AUX_MODELS = ["gemini-transcribe-1", "gemini-embedding-2"];
 
 const ALLOWED_VOCAL_TAGS = [
-  '<short pause>', '<long pause>', '<breath>', '<heavy breath>', '<exhales>', '<sigh>', '<sighs>',
-  '<gasp>', '<pant>', '<phew>', '<yawn>', '<laugh>', '<laughter>', '<chuckle>', '<chuckles>',
-  '<giggle>', '<snicker>', '<cackle>', '<cheer>', '<throat-clearing>', '<cough>', '<sneeze>',
-  '<snort>', '<tsk>', '<pff>', '<cry>', '<sob>', '<whimper>', '<groan>', '<grunt>', '<moan>',
-  '<scream>', '<shout>', '<shriek>', '<growl>', '<hiss>'
+  "<short pause>", "<long pause>", "<breath>", "<heavy breath>", "<exhales>", "<sigh>", "<sighs>",
+  "<gasp>", "<pant>", "<phew>", "<yawn>", "<laugh>", "<laughter>", "<chuckle>", "<chuckles>",
+  "<giggle>", "<snicker>", "<cackle>", "<cheer>", "<throat-clearing>", "<cough>", "<sneeze>",
+  "<snort>", "<tsk>", "<pff>", "<cry>", "<sob>", "<whimper>", "<groan>", "<grunt>", "<moan>",
+  "<scream>", "<shout>", "<shriek>", "<growl>", "<hiss>"
 ];
 
-const INLINE_SCRIPT_JSON_SCHEMA = {
-  type: 'object',
+const FLOW_THEME_DIRECTIVES = {
+  sacred_safe_space: "Sacred emotional safe space and energy healing spiritual sanctuary, soft luminous golden-amber and serene twilight-indigo light, gentle breathing bioluminescent dust motes, subtle sacred geometric harmony, tranquil enveloping warmth, peaceful meditative horizon, ethereal clarity.",
+  comic_book: "High-craft modern graphic novel illustration, crisp hand-inked linework, dramatic chiaroscuro ink shadows, subtle halftone texture, bold cinematic panel composition, rich saturated colors, completely free of speech bubbles or comic narration boxes.",
+  cartoon: "Warm expressive hand-crafted 2D/3D animated film frame (Studio Ghibli and Pixar inspired), soft painterly textures, expressive character silhouettes, harmonious warm palette, cinematic depth of field, clean visual storytelling.",
+  storyboard: "Professional cinema director storyboard concept frame, tonal charcoal and soft gouache wash, clear camera angle and lens framing, strong light-and-shadow blocking, atmospheric film composition.",
+  dramatic_narrator: "Ultra-cinematic 35mm film still, dramatic Rembrandt chiaroscuro lighting, volumetric dust rays, deep atmospheric shadows, rich amber-and-teal movie color grading, profound emotional stillness, anamorphic bokeh."
+};
+
+const INLINE_SCRIPT_SCHEMA = {
+  type: "object",
   properties: {
     turns: {
-      type: 'array',
+      type: "array",
       items: {
-        type: 'object',
-        properties: { speaker: { type: 'string' }, style: { type: 'string' }, text: { type: 'string' } },
-        required: ['speaker', 'style', 'text']
-      }
-    }
-  },
-  required: ['turns']
-};
-
-const FLOW_PROMPTS_JSON_SCHEMA = {
-  type: 'object',
-  properties: {
-    visual_bible: { type: 'string' },
-    scenes: {
-      type: 'array',
-      items: {
-        type: 'object',
+        type: "object",
         properties: {
-          index: { type: 'integer' }, visual_prompt: { type: 'string' },
-          camera_motion: { type: 'string' }, mood_palette: { type: 'string' }, negative_prompt: { type: 'string' }
+          speaker: { type: "string" },
+          style: { type: "string" },
+          text: { type: "string" }
         },
-        required: ['index', 'visual_prompt']
+        required: ["speaker", "style", "text"]
       }
     }
   },
-  required: ['scenes']
+  required: ["turns"]
 };
 
-const FLOW_THEME_STYLES = {
-  cartoon: {
-    label: 'Cartoon (Warm Expressive 2D/3D Animation)', defaultSecPerImg: 7.5,
-    visualDirective: 'Warm expressive hand-crafted 2D/3D animated film style (Studio Ghibli & Pixar inspired), soft painterly textures, harmonious warm color palette, cinematic depth of field, zero text or watermarks.'
+const FLOW_WAVE_SCHEMA = {
+  type: "object",
+  properties: {
+    visual_bible: { type: "string" },
+    scenes: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          index: { type: "integer" },
+          visual_prompt_clean: { type: "string" },
+          visual_slug_keywords: { type: "array", items: { type: "string" } },
+          camera_motion: { type: "string" },
+          mood_palette: { type: "string" },
+          negative_prompt: { type: "string" }
+        },
+        required: ["index", "visual_prompt_clean", "visual_slug_keywords"]
+      }
+    }
   },
-  comic_book: {
-    label: 'Comic Book (Graphic Novel Ink & Dynamic Framing)', defaultSecPerImg: 7.0,
-    visualDirective: 'High-craft modern graphic novel / comic book illustration, crisp hand-inked linework, dramatic chiaroscuro ink shadows, subtle halftone shading, bold cinematic panel composition, zero speech bubbles or written text.'
-  },
-  storyboard: {
-    label: 'Storyboard (Cinematic Film Pre-Vis Concept Art)', defaultSecPerImg: 8.0,
-    visualDirective: 'Professional cinema director storyboard concept frame, tonal charcoal and soft gouache wash, clear camera angle framing, strong light-and-shadow blocking, zero labels or arrows.'
-  },
-  dramatic_narrator: {
-    label: 'Dramatic Narrator (Moody 35mm Cinema Still)', defaultSecPerImg: 10.0,
-    visualDirective: 'Ultra-cinematic 35mm film still, dramatic Rembrandt chiaroscuro lighting, volumetric dust rays, rich amber-and-teal movie color grading, anamorphic bokeh, zero text or logos.'
-  },
-  sacred_safe_space: {
-    label: 'Sacred Emotional Safe Space (Energy Healing Sanctuary)', defaultSecPerImg: 12.0,
-    visualDirective: 'Sacred emotional safe space and energy healing spiritual sanctuary, soft luminous golden-amber and serene twilight-indigo light, gentle breathing bioluminescent particles, tranquil meditative horizon, healing aura, zero text or symbols.'
-  }
+  required: ["scenes"]
 };
 
-const DEFAULT_STUDIO_CONFIG = {
-  driveFolder: DEFAULT_HUB_FOLDER, skillsFolder: DEFAULT_SKILLS_FOLDER, useDriveSkillsInLlm: true,
-  sessionName: 'New_Session', selectedEpisodeFolder: '', saveTarget: 'episode', prefixTagged: true,
-  episodeNumber: '', rightsTag: DEFAULT_RIGHTS_TAG, embedMetadataCaptions: true, exportSidecarSrt: true,
-  keyRotationMode: 'failover', chunkPacingSec: 2, resumeChunkCache: true, autoPurgeCache: true,
-  driveCacheMaxMb: 200, cacheTtlHours: 24, scriptModel: 'gemini-helium', thinkingLevel: 'minimal',
-  skillMode: 'raw_verbatim', ttsModel: 'gemini-3.8-flash-tts', textNormalization: 'omit',
-  batchPacking: 'gas_safe', maxSwapsPerChunk: 0, autoShiftModels: true, includePaidModels: false,
-  autoRetry429: true, autoShiftTts: true, allowMidEpisodeTtsShift: false,
-  dialogueType: 'dual', lang: 'Egyptian Arabic', mood: 'calm',
-  s1Name: 'الشيخ جيمناي', s1Voice: 'Charon', s2Name: 'الشيخة جومانة المانجاية', s2Voice: 'Sulafat',
-  enableIntroTag: true, bumperPosition: 'dual_50_75', bumperCustomPct: 50, bumperCustomPct2: 75,
-  brandGapMs: 350, enableTempo: true, tempoPct: -15, warmthGuard: true, reverbMixPct: 0,
-  reverbRoom: 'warm_room', loudnormPreset: 'podcast_16',
-  flowTheme: 'sacred_safe_space', flowAspectRatio: '16:9', flowTempoDecrease: 0.5, flowSecPerImage: 0
-};
-
-// ---------------------------------------------------------------------
-// 1. Secure PropertiesService Secret & Config Store (Keys NEVER saved to Drive)
-// ---------------------------------------------------------------------
-function getSecretStore_() { return PropertiesService.getScriptProperties(); }
-
-function parseApiKeysText_(raw) {
-  if (!raw) return [];
-  const seen = new Set(), out = [];
-  String(raw).trim().split(/[\r\n,;|\s]+/).forEach(tok => {
-    const clean = tok.trim().replace(/^["']|["']$/g, '');
-    if (clean && !seen.has(clean)) { seen.add(clean); out.push(clean); }
-  });
-  return out;
-}
-
-function maskApiKey_(key, idx) {
-  const k = String(key || '').trim();
-  const masked = k.length < 16 ? '***' : (k.slice(0, 4) + '...' + k.slice(-4));
-  return (typeof idx === 'number') ? ('Key #' + (idx + 1) + ' (' + masked + ')') : masked;
-}
-
-function getAllApiKeys_() {
-  const props = getSecretStore_();
-  return parseApiKeysText_((props.getProperty('MONAD_PRIMARY_API_KEY') || '') + '\n' + (props.getProperty('MONAD_BACKUP_API_KEYS') || ''));
-}
-
-function saveApiKeysSecure_(primaryKey, backupKeysText) {
-  const props = getSecretStore_();
-  const pClean = String(primaryKey || '').trim();
-  const bClean = parseApiKeysText_(backupKeysText || '').filter(k => k !== pClean).join(', ');
-  if (pClean) props.setProperty('MONAD_PRIMARY_API_KEY', pClean); else props.deleteProperty('MONAD_PRIMARY_API_KEY');
-  if (bClean) props.setProperty('MONAD_BACKUP_API_KEYS', bClean); else props.deleteProperty('MONAD_BACKUP_API_KEYS');
-  const all = getAllApiKeys_();
-  return { ok: true, count: all.length, masked: all.map((k, i) => maskApiKey_(k, i)) };
-}
-
-function clearApiKeysSecure_() {
-  const props = getSecretStore_();
-  props.deleteProperty('MONAD_PRIMARY_API_KEY');
-  props.deleteProperty('MONAD_BACKUP_API_KEYS');
-  resetKeyHealthCache_();
-  return { ok: true, count: 0, masked: [] };
-}
-
-function setAppPasscode_(newPasscode) {
-  const props = getSecretStore_();
-  const clean = String(newPasscode || '').trim();
-  if (clean) props.setProperty('MONAD_APP_SECRET', clean); else props.deleteProperty('MONAD_APP_SECRET');
-  return { ok: true, protected: Boolean(clean) };
-}
-
-function verifyRequestToken_(token) {
-  const expected = getSecretStore_().getProperty('MONAD_APP_SECRET') || '';
-  return !expected || String(token || '').trim() === expected;
-}
-
-function loadStudioConfig_() {
-  const raw = getSecretStore_().getProperty('MONAD_STUDIO_CFG');
-  const merged = Object.assign({}, DEFAULT_STUDIO_CONFIG);
-  if (raw) { try { const p = JSON.parse(raw); if (p && typeof p === 'object') Object.assign(merged, p); } catch (e) {} }
-  return merged;
-}
-
-function saveStudioConfig_(patch) {
-  const lock = LockService.getScriptLock();
-  const locked = lock.tryLock(5000);
-  try {
-    const next = Object.assign({}, loadStudioConfig_(), patch || {});
-    delete next.primaryApiKey; delete next.backupApiKeys;
-    const s = JSON.stringify(next);
-    if (s.length < 8500) getSecretStore_().setProperty('MONAD_STUDIO_CFG', s);
-    return next;
-  } finally {
-    if (locked) { try { lock.releaseLock(); } catch (e) {} }
-  }
-}
-
-// ---------------------------------------------------------------------
-// 2. Drive API v3 Shortcut, Shared Folder & Shared Drive Resolver (GAS-005 / GAS-007)
-// ---------------------------------------------------------------------
-function sanitizeFsName_(name, fallback) {
-  return String(name || '').trim().replace(/[\x00-\x1f\x7f\s/\\:*?"<>|]+/g, '_').replace(/^[_.]+|[_.]+$/g, '').slice(0, 140) || (fallback || 'Untitled');
-}
-
-function escapeDriveQuery_(str) { return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
-
-function normalizeDriveFolderHint_(folderHint) {
-  let s = String(folderHint || '').trim().replace(/^["']|["']$/g, '').replace(/\\/g, '/');
-  s = s.replace(/^\/?(?:content\/drive|gdrive)\/(?:MyDrive|My Drive|Shareddrives|Shared drives)\/?/i, '');
-  s = s.replace(/^\/?(?:MyDrive|My Drive)\/?/i, '');
-  return s.replace(/^\/+|\/+$/g, '');
-}
-
-function resolveDriveItemTarget_(fileObj) {
-  if (!fileObj) return null;
-  if (fileObj.mimeType === 'application/vnd.google-apps.shortcut' && fileObj.shortcutDetails && fileObj.shortcutDetails.targetId) {
-    return { id: fileObj.shortcutDetails.targetId, name: fileObj.name, mimeType: fileObj.shortcutDetails.targetMimeType || fileObj.mimeType, isShortcut: true, shortcutId: fileObj.id };
-  }
-  return { id: fileObj.id, name: fileObj.name, mimeType: fileObj.mimeType, isShortcut: false, shortcutId: null };
-}
-
-function findOrCreateChildFolder_(parentId, folderName, createIfMissing) {
-  const safeName = String(folderName || '').trim();
-  if (!safeName) throw new Error('Folder name cannot be empty.');
-  const qParts = [
-    "name = '" + escapeDriveQuery_(safeName) + "'", 'trashed = false',
-    "(mimeType = 'application/vnd.google-apps.folder' or (mimeType = 'application/vnd.google-apps.shortcut' and shortcutDetails.targetMimeType = 'application/vnd.google-apps.folder'))"
-  ];
-  if (parentId) qParts.push("'" + escapeDriveQuery_(parentId) + "' in parents");
-  const res = Drive.Files.list({ q: qParts.join(' and '), fields: 'files(id, name, mimeType, driveId, shortcutDetails)', pageSize: 10, supportsAllDrives: true, includeItemsFromAllDrives: true });
-  const hits = (res && res.files) ? res.files : [];
-  if (hits.length > 0) { const resolved = resolveDriveItemTarget_(hits[0]); if (resolved && resolved.id) return resolved; }
-  if (!createIfMissing) return null;
-  const meta = { name: safeName, mimeType: 'application/vnd.google-apps.folder' };
-  if (parentId) meta.parents = [parentId];
-  const created = Drive.Files.create(meta, null, { fields: 'id, name, mimeType', supportsAllDrives: true });
-  return { id: created.id, name: created.name, mimeType: created.mimeType, isShortcut: false };
-}
-
-function resolveDriveFolderPath_(folderHint, createIfMissing) {
-  const raw = normalizeDriveFolderHint_(folderHint || DEFAULT_HUB_FOLDER) || DEFAULT_HUB_FOLDER;
-  if (/^[a-zA-Z0-9_-]{24,}$/.test(raw) && raw.indexOf('/') === -1) {
-    try {
-      const f = Drive.Files.get(raw, { fields: 'id, name, mimeType, shortcutDetails', supportsAllDrives: true });
-      const resolved = resolveDriveItemTarget_(f);
-      if (resolved && resolved.mimeType === 'application/vnd.google-apps.folder') return resolved;
-    } catch (e) {}
-  }
-  const segments = raw.split('/').map(s => s.trim()).filter(Boolean);
-  if (!segments.length) segments.push(DEFAULT_HUB_FOLDER);
-  let cur = findOrCreateChildFolder_('root', segments[0], false) || findOrCreateChildFolder_(null, segments[0], false);
-  if (!cur && createIfMissing) cur = findOrCreateChildFolder_('root', segments[0], true);
-  if (!cur) return null;
-  for (let i = 1; i < segments.length; i++) {
-    cur = findOrCreateChildFolder_(cur.id, segments[i], Boolean(createIfMissing));
-    if (!cur) return null;
-  }
-  return cur;
-}
-
-function getActiveHubAndEpisodeFolder_(cfg, createIfMissing) {
-  const c = cfg || loadStudioConfig_();
-  const hub = resolveDriveFolderPath_(c.driveFolder || DEFAULT_HUB_FOLDER, Boolean(createIfMissing));
-  if (!hub) return { hub: null, target: null, episodeName: '' };
-  if (c.saveTarget === 'root') return { hub: hub, target: hub, episodeName: hub.name };
-  const epRoot = findOrCreateChildFolder_(hub.id, EPISODES_DIR_NAME, Boolean(createIfMissing));
-  const epName = sanitizeFsName_(c.selectedEpisodeFolder || c.sessionName || 'Episode_01', 'Episode_01');
-  const epFolder = epRoot ? findOrCreateChildFolder_(epRoot.id, epName, Boolean(createIfMissing)) : hub;
-  return { hub: hub, epRoot: epRoot, target: epFolder || hub, episodeName: epName };
-}
-
-function listFilesInFolderV3_(folderId, mimeFilterFn, limit) {
-  if (!folderId) return [];
-  const res = Drive.Files.list({
-    q: "'" + escapeDriveQuery_(folderId) + "' in parents and trashed = false",
-    fields: 'files(id, name, mimeType, size, modifiedTime, webViewLink, shortcutDetails)',
-    orderBy: 'modifiedTime desc', pageSize: Math.min(200, limit || 100), supportsAllDrives: true, includeItemsFromAllDrives: true
-  });
-  const out = [];
-  ((res && res.files) || []).forEach(f => {
-    const t = resolveDriveItemTarget_(f);
-    if (!t) return;
-    const item = { id: t.id, name: f.name, mimeType: t.mimeType, size: Number(f.size || 0), modifiedTime: f.modifiedTime || '', webViewLink: f.webViewLink || ('https://drive.google.com/file/d/' + t.id + '/view'), isShortcut: t.isShortcut };
-    if (!mimeFilterFn || mimeFilterFn(item)) out.push(item);
-  });
-  return out;
-}
-
-function readDriveTextFileById_(fileId) {
-  const resp = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?alt=media&supportsAllDrives=true', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
-  if (resp.getResponseCode() !== 200) throw new Error('Drive read failed (' + resp.getResponseCode() + '): ' + resp.getContentText().slice(0, 160));
-  return resp.getContentText('UTF-8');
-}
-
-function exportGoogleDocTextById_(docId) {
-  const resp = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(docId) + '/export?mimeType=text%2Fplain&supportsAllDrives=true', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
-  if (resp.getResponseCode() !== 200) throw new Error('Google Doc export failed (' + resp.getResponseCode() + '): ' + resp.getContentText().slice(0, 160));
-  return resp.getContentText('UTF-8');
-}
-
-function saveBlobToDriveFolder_(folderId, fileName, blob, overwriteExisting) {
-  if (overwriteExisting) {
-    const existing = Drive.Files.list({ q: "'" + escapeDriveQuery_(folderId) + "' in parents and name = '" + escapeDriveQuery_(fileName) + "' and trashed = false", fields: 'files(id, name)', pageSize: 3, supportsAllDrives: true, includeItemsFromAllDrives: true });
-    if (existing && existing.files && existing.files.length > 0) {
-      const upd = Drive.Files.update({}, existing.files[0].id, blob, { fields: 'id, name, size, webViewLink', supportsAllDrives: true });
-      return { id: upd.id, name: upd.name, size: Number(upd.size || 0), webViewLink: upd.webViewLink || ('https://drive.google.com/file/d/' + upd.id + '/view') };
-    }
-  }
-  const created = Drive.Files.create({ name: fileName, parents: [folderId] }, blob, { fields: 'id, name, size, webViewLink', supportsAllDrives: true });
-  return { id: created.id, name: created.name, size: Number(created.size || 0), webViewLink: created.webViewLink || ('https://drive.google.com/file/d/' + created.id + '/view') };
-}
-
-// ---------------------------------------------------------------------
-// 3. Read-Only 3-Doc Gemini Skills Drive Bridge + LRU/TTL Drive Cache
-// ---------------------------------------------------------------------
-function parseSemverTuple_(name) {
-  const matches = String(name || '').match(/(?:^|[^A-Za-z0-9])v(\d+(?:[._-]\d+){0,2})(?=$|[^0-9._-])/gi);
-  if (!matches || !matches.length) return [0, 0, 0];
-  const parts = matches[matches.length - 1].replace(/^[^vV]*[vV]/, '').split(/[._-]/).map(x => parseInt(x, 10) || 0).slice(0, 3);
-  while (parts.length < 3) parts.push(0);
-  return parts;
-}
-function compareSemver_(a, b) { for (let i = 0; i < 3; i++) { if (a[i] !== b[i]) return a[i] - b[i]; } return 0; }
-function classifySkillDocRole_(filename) {
-  const low = String(filename || '').toLowerCase();
-  if (low.indexOf('monad-tts-studio') === -1 || low.indexOf('legacy') !== -1 || low.indexOf('docscopy') !== -1) return null;
-  if (low.indexOf('schemas_and_tags') !== -1 || low.indexOf('schema') !== -1) return 'schemas_and_tags';
-  if (low.indexOf('voices_and_qa') !== -1 || low.indexOf('voices') !== -1) return 'voices_and_qa';
-  return low.indexOf('skill') !== -1 ? 'skill_md' : null;
-}
-
-function loadLatestThreeSkillDocs_(folderHint, forceRefresh) {
-  const cache = CacheService.getScriptCache();
-  if (!forceRefresh) { const cm = cache.get('MONAD_SKILLS_META'); if (cm) { try { return JSON.parse(cm); } catch (e) {} } }
-  const byRole = { skill_md: [], schemas_and_tags: [], voices_and_qa: [] };
-  const folder = resolveDriveFolderPath_(folderHint || DEFAULT_SKILLS_FOLDER, false);
-  let files = (folder && folder.id) ? listFilesInFolderV3_(folder.id, f => f.mimeType !== 'application/vnd.google-apps.folder', 100) : [];
-  if (files.length < 3) {
-    const q = "(mimeType='application/vnd.google-apps.document' or (mimeType='application/vnd.google-apps.shortcut' and shortcutDetails.targetMimeType='application/vnd.google-apps.document')) and name contains 'monad-tts-studio' and trashed=false";
-    const res = Drive.Files.list({ q: q, fields: 'files(id, name, mimeType, modifiedTime, shortcutDetails)', pageSize: 50, supportsAllDrives: true, includeItemsFromAllDrives: true });
-    ((res && res.files) || []).forEach(f => { const t = resolveDriveItemTarget_(f); if (t) files.push({ id: t.id, name: f.name, mimeType: t.mimeType, modifiedTime: f.modifiedTime || '', isShortcut: t.isShortcut }); });
-  }
-  files.forEach(f => {
-    const role = classifySkillDocRole_(f.name);
-    if (!role) return;
-    const isGdoc = (f.mimeType === 'application/vnd.google-apps.document'), isMd = /\.(md|txt)$/i.test(f.name);
-    if (isGdoc || isMd) byRole[role].push({ ver: parseSemverTuple_(f.name), rank: isMd ? 2 : 1, file: f });
-  });
-  const docsOut = {}, errors = [];
-  let topVer = [0, 0, 0];
-  Object.keys(byRole).forEach(role => {
-    const cands = byRole[role];
-    if (!cands.length) { errors.push("Missing skill doc role '" + role + "'"); return; }
-    cands.sort((a, b) => compareSemver_(b.ver, a.ver) || (b.rank - a.rank));
-    const pick = cands[0];
-    try {
-      const txt = (pick.file.mimeType === 'application/vnd.google-apps.document') ? exportGoogleDocTextById_(pick.file.id) : readDriveTextFileById_(pick.file.id);
-      if (txt && txt.trim()) {
-        if (compareSemver_(pick.ver, topVer) > 0) topVer = pick.ver;
-        const clean = txt.trim().replace(/\n{3,}/g, '\n\n');
-        cache.put('MONAD_SKILL_DOC_' + role, clean.slice(0, 12000), 14400);
-        docsOut[role] = { title: pick.file.name, version: 'v' + pick.ver.join('.'), chars: clean.length, isShortcut: Boolean(pick.file.isShortcut) };
-      }
-    } catch (ex) { errors.push("Failed reading '" + pick.file.name + "': " + ex.message); }
-  });
-  const summary = {
-    loaded: Object.keys(docsOut).length > 0, docCount: Object.keys(docsOut).length,
-    version: Object.keys(docsOut).length ? ('v' + topVer.join('.')) : 'unloaded',
-    totalChars: Object.values(docsOut).reduce((s, d) => s + d.chars, 0),
-    docs: docsOut, errors: errors, loadedAt: Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd HH:mm')
-  };
-  cache.put('MONAD_SKILLS_META', JSON.stringify(summary), 14400);
-  return summary;
-}
-
-function getLiveSkillPolicyPack_(maxChars) {
-  const cache = CacheService.getScriptCache();
-  const metaRaw = cache.get('MONAD_SKILLS_META');
-  if (!metaRaw) return '';
-  let meta; try { meta = JSON.parse(metaRaw); } catch (e) { return ''; }
-  if (!meta || !meta.loaded) return '';
-  const tot = maxChars || 11000;
-  const sections = ['=== LIVE GEMINI SKILLS DRIVE REFERENCE (' + meta.version + ', Read-Only) ==='];
-  [['skill_md', 'SKILL.md', Math.floor(tot * 0.36)], ['schemas_and_tags', 'schemas_and_tags.md', Math.floor(tot * 0.40)], ['voices_and_qa', 'voices_and_qa.md', Math.floor(tot * 0.24)]].forEach(([role, lbl, budget]) => {
-    const body = cache.get('MONAD_SKILL_DOC_' + role);
-    if (body) sections.push('--- [' + lbl + '] ---\n' + (body.length > budget ? body.slice(0, budget) + '\n...[trimmed]...' : body));
-  });
-  return sections.join('\n\n');
-}
-
-function getDriveChunkCacheFolder_(cfg, createIfMissing) {
-  const hub = resolveDriveFolderPath_((cfg || loadStudioConfig_()).driveFolder || DEFAULT_HUB_FOLDER, Boolean(createIfMissing));
-  return hub ? findOrCreateChildFolder_(hub.id, CHUNK_CACHE_DIR_NAME, Boolean(createIfMissing)) : null;
-}
-
-function enforceDriveCacheBudget_(cfg, protectIds) {
-  const c = cfg || loadStudioConfig_(), cFolder = getDriveChunkCacheFolder_(c, false);
-  if (!cFolder) return { removed: 0, freedMb: 0, remainingFiles: 0, remainingMb: 0 };
-  const capBytes = Math.max(16, Number(c.driveCacheMaxMb || 200)) * 1024 * 1024;
-  const ttlMs = Math.max(1, Number(c.cacheTtlHours || 24)) * 3600 * 1000, nowMs = Date.now();
-  const prot = new Set(protectIds || []);
-  const files = listFilesInFolderV3_(cFolder.id, f => /\.(wav|pcm|tmp|part)$/i.test(f.name), 200);
-  files.sort((a, b) => new Date(a.modifiedTime).getTime() - new Date(b.modifiedTime).getTime());
-  let removed = 0, freedBytes = 0;
-  const kept = [];
-  files.forEach(f => {
-    if (prot.has(f.id)) { kept.push(f); return; }
-    if (f.size <= 44 || /\.(tmp|part)$/i.test(f.name) || (nowMs - new Date(f.modifiedTime).getTime()) > ttlMs) {
-      try { Drive.Files.remove(f.id, { supportsAllDrives: true }); removed++; freedBytes += f.size; } catch (e) { kept.push(f); }
-    } else kept.push(f);
-  });
-  let totBytes = kept.reduce((s, f) => s + f.size, 0);
-  const finalKept = [];
-  kept.forEach(f => {
-    if (totBytes > capBytes && !prot.has(f.id)) {
-      try { Drive.Files.remove(f.id, { supportsAllDrives: true }); totBytes -= f.size; removed++; freedBytes += f.size; return; } catch (e) {}
-    }
-    finalKept.push(f);
-  });
-  return { removed: removed, freedMb: Math.round((freedBytes / 1048576) * 100) / 100, remainingFiles: finalKept.length, remainingMb: Math.round((totBytes / 1048576) * 100) / 100 };
-}
-
-function clearDriveChunkCache_(cfg, onlyFileIds) {
-  const cFolder = getDriveChunkCacheFolder_(cfg || loadStudioConfig_(), false);
-  if (!cFolder) return { removed: 0, freedMb: 0 };
-  const targetSet = (onlyFileIds && onlyFileIds.length) ? new Set(onlyFileIds) : null;
-  let removed = 0, freedBytes = 0;
-  listFilesInFolderV3_(cFolder.id, f => /\.(wav|pcm|tmp|part)$/i.test(f.name), 200).forEach(f => {
-    if (targetSet && !targetSet.has(f.id)) return;
-    try { Drive.Files.remove(f.id, { supportsAllDrives: true }); removed++; freedBytes += f.size; } catch (e) {}
-  });
-  return { removed: removed, freedMb: Math.round((freedBytes / 1048576) * 100) / 100 };
-}
-
-// ---------------------------------------------------------------------
-// 4. Multi-API Key Pool (CacheService Cooldowns & Failover/Round-Robin)
-// ---------------------------------------------------------------------
-function keyHealthCacheId_(key, modelId) {
-  const b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, key + '|' + modelId);
-  return 'KH_' + b.slice(0, 10).map(x => ('0' + (x & 0xff).toString(16)).slice(-2)).join('');
-}
-
-function resetKeyHealthCache_() {
-  const cache = CacheService.getScriptCache(), keys = getAllApiKeys_(), models = Object.keys(MODEL_THINKING_SUPPORT).concat(TTS_MODELS, ['_global']), toDrop = [];
-  keys.forEach(k => models.forEach(m => toDrop.push(keyHealthCacheId_(k, m))));
-  for (let i = 0; i < toDrop.length; i += 90) { try { cache.removeAll(toDrop.slice(i, i + 90)); } catch (e) {} }
-  return { ok: true };
-}
-
-function markKeyFailure_(key, modelId, kind, waitSec) {
-  const cache = CacheService.getScriptCache(), ttl = Math.max(15, Math.min(21600, Number(waitSec || 60)));
-  if (kind === 'invalid') cache.put(keyHealthCacheId_(key, '_global'), 'invalid', 21600);
-  else if (kind === 'exhausted') cache.put(keyHealthCacheId_(key, modelId), 'exhausted', Math.max(1800, ttl));
-  else if (kind === 'cooldown') cache.put(keyHealthCacheId_(key, modelId), 'cooldown', Math.min(300, ttl));
-}
-function clearKeyFailure_(key, modelId) { try { CacheService.getScriptCache().remove(keyHealthCacheId_(key, modelId)); } catch (e) {} }
-
-function classifyApiErrorGas_(statusCode, errText) {
-  const low = String(errText || '').toLowerCase();
-  if (statusCode === 401 || /api_key_invalid|api key not valid|unauthenticated|consumer_suspended/.test(low)) return { kind: 'invalid', waitSec: 0 };
-  if (statusCode === 403 || low.indexOf('permission_denied') !== -1) return { kind: 'exhausted', waitSec: 1800 };
-  if (statusCode === 429 || /resource_exhausted|too_many_requests/.test(low) || (low.indexOf('quota') !== -1 && low.indexOf('exceeded') !== -1)) {
-    const mDelay = low.match(/"retrydelay"\s*:\s*"(\d+(?:\.\d+)?)s"/);
-    const waitS = mDelay ? Math.ceil(parseFloat(mDelay[1])) + 2 : 30;
-    const isDaily = /free_tier_requests_per_day|per_day|per day|requestsperday|\brpd\b|limit:\s*0\b/.test(low) && !/per_minute|per minute/.test(low);
-    return isDaily ? { kind: 'exhausted', waitSec: Math.max(waitS, 1800) } : { kind: 'cooldown', waitSec: Math.min(180, waitS) };
-  }
-  if ([408, 500, 502, 503, 504, 529].indexOf(statusCode) !== -1 || /unavailable|overloaded|deadline_exceeded|timed out/.test(low)) return { kind: 'cooldown', waitSec: 15 };
-  return { kind: 'fatal', waitSec: 0 };
-}
-
-function getOrderedCandidateKeys_(modelId, rotationMode) {
-  const all = getAllApiKeys_();
-  if (!all.length) throw new Error('No Gemini API keys configured. Open Pipeline 0 (Setup) and add a key.');
-  const cache = CacheService.getScriptCache();
-  let startIdx = 0;
-  if (rotationMode === 'round_robin' && all.length > 1) {
-    startIdx = (parseInt(cache.get('MONAD_RR_CURSOR') || '0', 10) || 0) % all.length;
-    cache.put('MONAD_RR_CURSOR', String((startIdx + 1) % all.length), 3600);
-  }
-  const ordered = [];
-  for (let i = 0; i < all.length; i++) {
-    const idx = (startIdx + i) % all.length, k = all[idx];
-    if (cache.get(keyHealthCacheId_(k, '_global')) === 'invalid') continue;
-    const ms = cache.get(keyHealthCacheId_(k, modelId));
-    if (ms === 'exhausted' || ms === 'cooldown') continue;
-    ordered.push({ key: k, label: maskApiKey_(k, idx) });
-  }
-  if (!ordered.length) all.forEach((k, idx) => { if (cache.get(keyHealthCacheId_(k, '_global')) !== 'invalid') ordered.push({ key: k, label: maskApiKey_(k, idx) }); });
-  if (!ordered.length) throw new Error('All API keys are INVALID for ' + modelId + '. Click Reset Cooldowns or check keys.');
-  return ordered;
-}
-
-function getKeyPoolSummary_(modelId) {
-  const all = getAllApiKeys_();
-  if (!all.length) return { count: 0, summary: 'No API keys configured' };
-  const cache = CacheService.getScriptCache(), mid = modelId || 'gemini-3.8-flash-tts';
-  return {
-    count: all.length,
-    summary: all.map((k, i) => {
-      const lbl = maskApiKey_(k, i);
-      if (cache.get(keyHealthCacheId_(k, '_global')) === 'invalid') return lbl + ': INVALID';
-      const ms = cache.get(keyHealthCacheId_(k, mid));
-      return lbl + (ms === 'exhausted' ? ': QUOTA' : (ms === 'cooldown' ? ': COOLDOWN' : ': READY'));
-    }).join(' | ')
-  };
-}
-
-// ---------------------------------------------------------------------
-// 5. Verified v1beta/interactions P1 LLM Engine + Google Flow Generator
-// ---------------------------------------------------------------------
-function resolveValidThinkingLevel_(modelId, reqLevel) {
-  const spec = MODEL_THINKING_SUPPORT[modelId] || { default: 'high', uiDefault: 'low', supported: ['low', 'medium', 'high'] };
-  const req = String(reqLevel || '').toLowerCase().trim();
-  if (!req || req === 'auto') return spec.uiDefault || spec.default;
-  if (spec.supported.indexOf(req) !== -1) return req;
-  if (req === 'minimal' && spec.supported.indexOf('low') !== -1) return 'low';
-  if (req === 'xhigh' && spec.supported.indexOf('high') !== -1) return 'high';
-  return spec.default;
-}
-
-function extractTextFromInteraction_(obj) {
-  if (!obj || typeof obj !== 'object') return '';
-  const status = String(obj.status || '').toLowerCase();
-  if (status === 'incomplete') throw new Error('Interaction stopped incomplete — lower Thinking level.');
-  if (status === 'failed' || status === 'cancelled' || status === 'canceled') throw new Error('Interaction status=' + status);
-  if (Array.isArray(obj.steps)) {
-    const parts = [];
-    obj.steps.forEach(s => { if (s && (!s.type || s.type === 'model_output')) (s.content || []).forEach(cb => { if (cb && !cb.thought && cb.type === 'text' && typeof cb.text === 'string') parts.push(cb.text); }); });
-    if (parts.length) return parts.join('').trim();
-  }
-  if (Array.isArray(obj.outputs)) {
-    const parts = obj.outputs.filter(o => o && !o.thought && o.type === 'text' && typeof o.text === 'string').map(o => o.text);
-    if (parts.length) return parts.join('').trim();
-  }
-  return (typeof obj.output_text === 'string') ? obj.output_text.trim() : '';
-}
-
-function buildP1SystemPromptGas_(opts) {
-  const isDual = (opts.dialogueType !== 'single');
-  const s1 = String(opts.s1Name || 'الشيخ جيمناي').trim(), s2 = String(opts.s2Name || 'الشيخة جومانة المانجاية').trim();
-  const op = opts.opMode || 'raw_to_json', mode = opts.skillMode || 'raw_verbatim';
-  const opMap = {
-    raw_to_json: mode === 'dialogue_camouflage' ? 'OPERATION RAW->JSON (DIALOGUE CAMOUFLAGE): Frame source material into natural dialogue keeping 100% of core substance.'
-      : (mode === 'full_scenario' ? 'OPERATION RAW->JSON (FULL SCENARIO): Author a complete structured audio scenario with pacing arcs and approved vocal tags.'
-        : 'OPERATION RAW->JSON (RAW VERBATIM): Preserve every single user word & dialect verbatim. Split into ~250-450 char turns with sparse inline vocal tags and concise English style cues.'),
-    edit_json: 'OPERATION EDIT/ADD JSON: Apply the user requested edits/additions/deletions to the supplied TTS JSON, keeping untouched turns verbatim, and return the COMPLETE updated turns array.',
-    tag_only: 'OPERATION AUTO-TAG ONLY (STRICT VERBATIM): Do NOT rewrite or drop ANY spoken words! Only insert approved English <...> vocal tags and short 3-10 word English style cues.',
-    convert_speakers: isDual ? 'OPERATION CONVERT TO DUAL-SPEAKER: Convert into a natural 2-speaker exchange with balanced turns and optional 1-3 word |backchannel| pipes.'
-      : 'OPERATION CONVERT TO SINGLE-SPEAKER: Unify all turns seamlessly into Speaker 1. Remove ALL |backchannel| pipes.'
-  };
-  const lines = [
-    'You are an expert Gemini 3.8 TTS vocal director & JSON engineer (' + (opts.lang || 'Egyptian Arabic') + ').',
-    opMap[op] || opMap.raw_to_json,
-    'Cast: Speaker 1=' + JSON.stringify(s1) + ' (' + (opts.s1Voice || 'Charon') + ')' + (isDual ? (' | Speaker 2=' + JSON.stringify(s2) + ' (' + (opts.s2Voice || 'Sulafat') + ')') : ''),
-    'Mood: ' + (opts.mood || 'calm'),
-    'Rules:',
-    '1. Return strictly valid JSON: {"turns":[{"speaker":' + JSON.stringify(s1) + ',"style":"","text":"..."}]}.',
-    '2. Sustained delivery ONLY in short English "style" (3-10 words, "" neutral). Never put age/gender/meta/"ultra-slow" in style.',
-    '3. Allowed point-in-time inline vocal tags ONLY: ' + ALLOWED_VOCAL_TAGS.join(', ') + '.',
-    '4. Never use [...], Markdown, speaker prefixes inside text, <whisper>, or non-vocal SFX (<music>, <applause>).',
-    isDual ? '5. Dual mode: max 2 speakers matching exact cast names above.' : ('5. Single mode: EVERY turn MUST use speaker=' + JSON.stringify(s1) + ' and ZERO |...| pipes.')
-  ];
-  if (opts.extraNote && String(opts.extraNote).trim()) lines.push('6. User Direction: ' + String(opts.extraNote).trim().slice(0, 1200));
-  if (opts.useDriveSkills !== false) { const pack = getLiveSkillPolicyPack_(10500); if (pack) lines.push('\n' + pack); }
-  return lines.join('\n');
-}
-
-function invokeP1ModelOnce_(modelId, thinkingLevel, sysPrompt, usrPrompt, jsonSchema, rotationMode) {
-  const url = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-  const effLvl = resolveValidThinkingLevel_(modelId, thinkingLevel);
-  const body = {
-    model: modelId, system_instruction: sysPrompt,
-    input: [{ type: 'user_input', content: [{ type: 'text', text: usrPrompt }] }],
-    response_format: { type: 'text', mime_type: 'application/json', schema: jsonSchema || INLINE_SCRIPT_JSON_SCHEMA },
-    generation_config: { thinking_level: effLvl, thinking_summaries: 'none', max_output_tokens: 65536 }
-  };
-  const keys = getOrderedCandidateKeys_(modelId, rotationMode);
-  let lastErr = '';
-  for (let i = 0; i < keys.length; i++) {
-    const { key, label } = keys[i];
-    let strippedSum = false, strippedRf = false;
-    for (let compat = 0; compat < 3; compat++) {
-      const resp = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
-      const code = resp.getResponseCode(), txt = resp.getContentText('UTF-8') || '';
-      if (code === 200) {
-        const out = extractTextFromInteraction_(JSON.parse(txt));
-        if (!out) { lastErr = 'Empty response from ' + modelId; break; }
-        clearKeyFailure_(key, modelId);
-        return { text: out, model: modelId, thinkingLevel: effLvl, keyLabel: label };
-      }
-      const low = txt.toLowerCase();
-      if (code === 400 && !strippedSum && low.indexOf('thinking_summaries') !== -1) { strippedSum = true; delete body.generation_config.thinking_summaries; continue; }
-      if (code === 400 && !strippedRf && (low.indexOf('response_format') !== -1 || low.indexOf('schema') !== -1)) { strippedRf = true; delete body.response_format; continue; }
-      const cls = classifyApiErrorGas_(code, txt);
-      lastErr = 'REST ' + code + ' (' + label + '): ' + txt.slice(0, 180);
-      if (cls.kind === 'fatal') throw new Error(lastErr);
-      markKeyFailure_(key, modelId, cls.kind, cls.waitSec);
-      break;
-    }
-  }
-  throw new Error(lastErr || ('P1 failed on ' + modelId));
-}
-
-function runP1CascadeGas_(payload) {
-  const cfg = loadStudioConfig_();
-  const selModel = payload.scriptModel || cfg.scriptModel || 'gemini-helium', selLvl = payload.thinkingLevel || cfg.thinkingLevel || 'minimal';
-  const allowShift = (payload.autoShiftModels !== undefined) ? Boolean(payload.autoShiftModels) : Boolean(cfg.autoShiftModels);
-  const incPaid = (payload.includePaidModels !== undefined) ? Boolean(payload.includePaidModels) : Boolean(cfg.includePaidModels);
-  const sysPrompt = payload.systemPromptOverride || buildP1SystemPromptGas_(payload);
-  const usrPrompt = String(payload.userPrompt || '').trim();
-  if (!usrPrompt) throw new Error('Empty prompt text.');
-  const cands = [], seen = new Set();
-  const addCand = (m, l) => { const sp = MODEL_THINKING_SUPPORT[m]; if (sp && !seen.has(m) && (incPaid || sp.tier !== 'PAID')) { seen.add(m); cands.push([m, resolveValidThinkingLevel_(m, l)]); } };
-  addCand(selModel, selLvl);
-  if (allowShift) PREFERRED_LLM_CASCADE.forEach(([m, l]) => { if (cands.length < 4) addCand(m, l); });
-  if (!cands.length) throw new Error('No eligible LLM models (check Allow Paid Models).');
-  let lastErr = '';
-  for (let i = 0; i < cands.length; i++) {
-    try { return invokeP1ModelOnce_(cands[i][0], cands[i][1], sysPrompt, usrPrompt, payload.jsonSchema, cfg.keyRotationMode); }
-    catch (e) { lastErr = e.message; if (/REST 401|API_KEY_INVALID/i.test(lastErr)) throw e; }
-  }
-  throw new Error('All P1 candidates failed: ' + lastErr);
-}
-
-function generateAndSaveFlowPromptsGas_(payload) {
-  const cfg = loadStudioConfig_(), plan = payload.plan;
-  if (!plan || !Array.isArray(plan.slots) || !plan.slots.length) throw new Error('Flow plan has 0 slots.');
-  const sysPrompt = [
-    'You are an elite Visual Director creating sequential image prompts for Google Flow (Imagen 4 / Flow Agent).',
-    'Theme: ' + plan.themeLabel, 'Art Direction: ' + plan.visualDirective,
-    'Aspect Ratio: ' + plan.aspectRatio + ' | Total Scenes: ' + plan.promptCount,
-    '1. Return strictly valid JSON with visual_bible and scenes containing EXACTLY ' + plan.promptCount + ' items in ascending index 1..' + plan.promptCount + '.',
-    '2. Write rich vivid English visual_prompt aligned to the spoken excerpt at each timestamp. NEVER include text, captions, logos, or watermarks.',
-    payload.extraNote ? ('3. User Visual Motif: ' + String(payload.extraNote).slice(0, 700)) : ''
-  ].filter(Boolean).join('\n');
-  const usrPrompt = 'Episode: ' + plan.episodeName + '\nGenerate EXACTLY ' + plan.promptCount + ' sequential prompts:\n' +
-    JSON.stringify(plan.slots.map(s => ({ index: s.index, timestamp: s.startSrt + ' --> ' + s.endSrt, image_filename: s.imageFilename, spoken_excerpt: s.spokenExcerpt })));
-  const llmRes = runP1CascadeGas_({ scriptModel: cfg.scriptModel, thinkingLevel: cfg.thinkingLevel, autoShiftModels: cfg.autoShiftModels, includePaidModels: cfg.includePaidModels, systemPromptOverride: sysPrompt, userPrompt: usrPrompt, jsonSchema: FLOW_PROMPTS_JSON_SCHEMA });
-  let parsed = {};
-  try { parsed = JSON.parse(llmRes.text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim()); }
-  catch (e) { const m = llmRes.text.match(/\{[\s\S]*\}/); if (m) parsed = JSON.parse(m[0]); }
-  const scenesArr = Array.isArray(parsed.scenes) ? parsed.scenes : [], byIdx = {};
-  scenesArr.forEach(s => { if (s && s.index) byIdx[Number(s.index)] = s; });
-  const merged = plan.slots.map((slot, pos) => {
-    const ai = byIdx[slot.index] || scenesArr[pos] || {};
-    return Object.assign({}, slot, {
-      visualPrompt: String(ai.visual_prompt || '').trim() || (plan.visualDirective + ' Scene illustrating: ' + slot.spokenExcerpt.slice(0, 140)),
-      cameraMotion: String(ai.camera_motion || 'gentle slow push-in').trim(),
-      moodPalette: String(ai.mood_palette || '').trim(),
-      negativePrompt: String(ai.negative_prompt || 'text, subtitles, watermark, logo, distorted anatomy').trim()
-    });
-  });
-  const manifest = {
-    studioVersion: STUDIO_VERSION, episodeName: plan.episodeName, producedDate: Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd'),
-    rights: cfg.rightsTag || DEFAULT_RIGHTS_TAG, modelUsed: llmRes.model, themeKey: plan.themeKey, aspectRatio: plan.aspectRatio,
-    rawDurationSec: plan.rawDurSec, tempoDecrease: plan.tempoDecrease, adjustedDurationSec: plan.adjustedDurSec,
-    promptCount: merged.length, visualBible: String(parsed.visual_bible || '').trim(), prompts: merged
-  };
-  const txtLines = ['================================================================================', 'GOOGLE FLOW IMAGE GENERATION PACK — ' + plan.episodeName, 'Date: ' + manifest.producedDate + ' | Rights: ' + manifest.rights, 'Theme: ' + plan.themeLabel + ' | Aspect: ' + plan.aspectRatio + ' | Prompts: ' + merged.length, '================================================================================', manifest.visualBible ? ('\nVISUAL CONTINUITY BIBLE:\n' + manifest.visualBible + '\n') : ''];
-  merged.forEach(sc => { txtLines.push('--- [IMAGE #' + String(sc.index).padStart(3, '0') + ' / ' + String(merged.length).padStart(3, '0') + '] ---', 'FILE_NAME : ' + sc.imageFilename, 'TIMESTAMP : ' + sc.startSrt + ' --> ' + sc.endSrt + ' (' + sc.timestampTag + ')', 'EXCERPT   : ' + sc.spokenExcerpt, 'FLOW_PROMPT (' + plan.aspectRatio + '):\n' + sc.visualPrompt, 'CAMERA    : ' + sc.cameraMotion + (sc.moodPalette ? (' | PALETTE: ' + sc.moodPalette) : ''), 'NEGATIVE  : ' + sc.negativePrompt, ''); });
-  const txtBody = txtLines.join('\n'), loc = getActiveHubAndEpisodeFolder_(cfg, true);
-  const jsonFile = saveBlobToDriveFolder_(loc.target.id, plan.episodeName + '_Flow_Prompts.json', Utilities.newBlob(JSON.stringify(manifest, null, 2), 'application/json', plan.episodeName + '_Flow_Prompts.json'), true);
-  const txtFile = saveBlobToDriveFolder_(loc.target.id, plan.episodeName + '_Flow_Prompts.txt', Utilities.newBlob(txtBody, 'text/plain', plan.episodeName + '_Flow_Prompts.txt'), true);
-  return { ok: true, model: llmRes.model, promptCount: merged.length, txtPreview: txtBody, jsonFile: jsonFile, txtFile: txtFile };
-}
-
-// ---------------------------------------------------------------------
-// 6. GAS-Safe Single-Chunk TTS Synthesizer (3-Step Fallback + Drive Cache)
-// ---------------------------------------------------------------------
-function buildSpeechConfigGas_(isDual, s1, v1, s2, v2, textNorm, singleSpeakerLabel, forceOmit) {
-  const tn = (!forceOmit && (textNorm === 'enabled' || textNorm === 'disabled')) ? textNorm : 'omit';
-  if (isDual) {
-    const s1c = String(s1 || 'Speaker 1').trim();
-    let s2c = String(s2 || 'Speaker 2').trim();
-    if (s1c.toLowerCase() === s2c.toLowerCase()) s2c += ' 2';
-    const cfg = { speakers: [{ speaker: s1c, voice: String(v1 || 'Charon').trim() }, { speaker: s2c, voice: String(v2 || 'Sulafat').trim() }] };
-    if (tn !== 'omit') cfg.text_normalization = tn;
-    return cfg;
-  }
-  if (tn !== 'omit') {
-    const item = { voice: String(v1 || 'Charon').trim() };
-    if (singleSpeakerLabel) item.speaker = String(singleSpeakerLabel).trim();
-    return { speakers: [item], text_normalization: tn };
-  }
-  return [{ voice: String(v1 || 'Charon').trim() }];
-}
-
-function buildTtsContentArrayGas_(turns, s1, s2, isDual, singleSpeakerLabel, emitSingleAnnot) {
-  const s1c = String(s1 || 'Speaker 1').trim();
-  let s2c = String(s2 || 'Speaker 2').trim();
-  if (isDual && s1c.toLowerCase() === s2c.toLowerCase()) s2c += ' 2';
-  const spkMap = {}; spkMap[s1c.toLowerCase()] = s1c; spkMap[s2c.toLowerCase()] = s2c;
-  const out = [];
-  (turns || []).forEach(t => {
-    if (!t || !String(t.text || '').trim()) return;
-    const annot = { type: 'speech_metadata' };
-    if (String(t.style || '').trim()) annot.style = String(t.style).trim();
-    if (isDual) annot.speaker = spkMap[String(t.speaker || s1c).trim().toLowerCase()] || s1c;
-    else if (emitSingleAnnot && singleSpeakerLabel) annot.speaker = String(singleSpeakerLabel).trim();
-    const item = { type: 'text', text: String(t.text).trim() };
-    if (Object.keys(annot).length > 1) item.annotations = [annot];
-    out.push(item);
-  });
-  return out;
-}
-
-function buildWavHeaderBytes_(pcmByteLength, sampleRate) {
-  const sr = sampleRate || 24000, buf = new ArrayBuffer(44), dv = new DataView(buf);
-  const wStr = (off, str) => { for (let i = 0; i < str.length; i++) dv.setUint8(off + i, str.charCodeAt(i)); };
-  wStr(0, 'RIFF'); dv.setUint32(4, 36 + pcmByteLength, true); wStr(8, 'WAVE'); wStr(12, 'fmt ');
-  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
-  dv.setUint32(24, sr, true); dv.setUint32(28, sr * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
-  wStr(36, 'data'); dv.setUint32(40, pcmByteLength, true);
-  return Array.from(new Uint8Array(buf)).map(b => b > 127 ? b - 256 : b);
-}
-
-function stripRiffHeaderBytes_(bytes) {
-  if (bytes.length >= 44 && bytes[0] === 82 && bytes[1] === 73 && bytes[2] === 70 && bytes[3] === 70) {
-    for (let i = 12; i < Math.min(bytes.length - 8, 512); i++) {
-      if (bytes[i] === 100 && bytes[i + 1] === 97 && bytes[i + 2] === 116 && bytes[i + 3] === 97) return bytes.slice(i + 8);
-    }
-    return bytes.slice(44);
-  }
-  return bytes;
-}
-
-function extractWavBytesFromInteraction_(respObj) {
-  const blocks = [];
-  const collect = cb => { if (cb && typeof cb === 'object' && (cb.type === 'audio' || String(cb.mime_type || '').toLowerCase().indexOf('audio/') === 0) && cb.data) blocks.push({ data: String(cb.data), mime: String(cb.mime_type || '') }); };
-  if (respObj.output_audio && respObj.output_audio.data) blocks.push({ data: String(respObj.output_audio.data), mime: String(respObj.output_audio.mime_type || '') });
-  if (!blocks.length && Array.isArray(respObj.steps)) respObj.steps.forEach(s => { if (s && Array.isArray(s.content)) s.content.forEach(collect); });
-  if (!blocks.length && Array.isArray(respObj.outputs)) respObj.outputs.forEach(collect);
-  if (!blocks.length) return null;
-  if (blocks.length === 1) {
-    const dec = Utilities.base64Decode(blocks[0].data.replace(/^data:audio\/[^;]+;base64,/i, '').replace(/\s+/g, ''));
-    if (dec.length >= 12 && dec[0] === 82 && dec[1] === 73 && dec[2] === 70 && dec[3] === 70) return dec;
-    const mRate = blocks[0].mime.match(/rate=(\d+)/i);
-    return buildWavHeaderBytes_(dec.length, mRate ? parseInt(mRate[1], 10) : 24000).concat(dec);
-  }
-  const mRate = blocks[0].mime.match(/rate=(\d+)/i), sr = mRate ? parseInt(mRate[1], 10) : 24000;
-  let pcmAll = [];
-  blocks.forEach(blk => { pcmAll = pcmAll.concat(stripRiffHeaderBytes_(Utilities.base64Decode(blk.data.replace(/^data:audio\/[^;]+;base64,/i, '').replace(/\s+/g, '')))); });
-  return buildWavHeaderBytes_(pcmAll.length, sr).concat(pcmAll);
-}
-
-function computeChunkCacheName_(ttsModel, speechCfg, contentItems) {
-  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify({ v: 4, sr: 24000, m: ttsModel, sc: speechCfg, c: contentItems }), Utilities.Charset.UTF_8);
-  return digest.slice(0, 12).map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join('') + '.wav';
-}
-
-function callTtsRestOnceGas_(ttsModel, contentItems, speechCfg, rotationMode) {
-  const url = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-  const body = { model: ttsModel, input: [{ type: 'user_input', content: contentItems }], response_format: { type: 'audio', mime_type: 'audio/wav', sample_rate: 24000 }, generation_config: { speech_config: speechCfg } };
-  const keys = getOrderedCandidateKeys_(ttsModel, rotationMode);
-  let lastErr = '';
-  for (let i = 0; i < keys.length; i++) {
-    const { key, label } = keys[i];
-    const resp = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
-    const code = resp.getResponseCode(), txt = resp.getContentText('UTF-8') || '';
-    if (code === 200) {
-      const wavBytes = extractWavBytesFromInteraction_(JSON.parse(txt));
-      if (!wavBytes || wavBytes.length <= 44) { lastErr = 'Empty audio payload on ' + ttsModel + ' (' + label + ')'; continue; }
-      clearKeyFailure_(key, ttsModel);
-      return { wavBytes: wavBytes, keyLabel: label, model: ttsModel };
-    }
-    const cls = classifyApiErrorGas_(code, txt);
-    lastErr = 'REST ' + code + ' (' + label + '): ' + txt.slice(0, 180);
-    if (cls.kind === 'fatal') throw new Error(lastErr);
-    markKeyFailure_(key, ttsModel, cls.kind, cls.waitSec);
-  }
-  throw new Error(lastErr || ('TTS failed on ' + ttsModel));
-}
-
-function synthesizeSingleChunkGas_(payload) {
-  const cfg = loadStudioConfig_(), turns = payload.turns || [];
-  if (!turns.length) throw new Error('Chunk has 0 turns.');
-  const isDual = (payload.dialogueType || cfg.dialogueType) !== 'single';
-  const s1 = payload.s1Name || cfg.s1Name, v1 = payload.s1Voice || cfg.s1Voice;
-  const s2 = payload.s2Name || cfg.s2Name, v2 = payload.s2Voice || cfg.s2Voice;
-  const ttsModel = payload.ttsModel || cfg.ttsModel || 'gemini-3.8-flash-tts', textNorm = payload.textNormalization || cfg.textNormalization || 'omit';
-  const resumeCache = (payload.resumeChunkCache !== undefined) ? Boolean(payload.resumeChunkCache) : Boolean(cfg.resumeChunkCache);
-  const allowShift = (payload.autoShiftTts !== undefined) ? Boolean(payload.autoShiftTts) : Boolean(cfg.autoShiftTts);
-  const chunkIndex = Number(payload.chunkIndex || 1);
-  const sc1 = buildSpeechConfigGas_(isDual, s1, v1, s2, v2, textNorm, null, false);
-  const ci1 = buildTtsContentArrayGas_(turns, s1, s2, isDual, null, false);
-  const cacheName = computeChunkCacheName_(ttsModel, sc1, ci1);
-  const cFolder = getDriveChunkCacheFolder_(cfg, resumeCache);
-
-  if (resumeCache && cFolder) {
-    const hits = Drive.Files.list({ q: "'" + escapeDriveQuery_(cFolder.id) + "' in parents and name = '" + escapeDriveQuery_(cacheName) + "' and trashed = false", fields: 'files(id, name, size)', pageSize: 2, supportsAllDrives: true, includeItemsFromAllDrives: true });
-    if (hits && hits.files && hits.files.length > 0 && Number(hits.files[0].size || 0) > 44) {
-      const fId = hits.files[0].id;
-      const dlResp = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fId) + '?alt=media&supportsAllDrives=true', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
-      if (dlResp.getResponseCode() === 200) {
-        const bytes = dlResp.getContent();
-        return { ok: true, cacheHit: true, cacheFileId: fId, modelUsed: ttsModel, keyLabel: 'Drive Cache', wavBase64: Utilities.base64Encode(bytes), byteLength: bytes.length };
-      }
-    }
-  }
-
-  let result;
-  try { result = callTtsRestOnceGas_(ttsModel, ci1, sc1, cfg.keyRotationMode); }
-  catch (err1) {
-    const msg = String(err1.message || '');
-    if (!isDual && msg.indexOf('REST 400') !== -1 && (textNorm === 'enabled' || textNorm === 'disabled')) {
-      try {
-        const sc2 = buildSpeechConfigGas_(false, s1, v1, s2, v2, textNorm, 'narrator', false);
-        const ci2 = buildTtsContentArrayGas_(turns, s1, s2, false, 'narrator', true);
-        result = callTtsRestOnceGas_(ttsModel, ci2, sc2, cfg.keyRotationMode);
-      } catch (err2) {
-        result = callTtsRestOnceGas_(ttsModel, ci1, buildSpeechConfigGas_(false, s1, v1, s2, v2, 'omit', null, true), cfg.keyRotationMode);
-      }
-    } else if (allowShift && ttsModel === 'gemini-3.8-flash-tts' && !/REST 40[013]/.test(msg) && (chunkIndex === 1 || cfg.allowMidEpisodeTtsShift)) {
-      result = callTtsRestOnceGas_('gemini-3.8-flash-lite-tts', ci1, sc1, cfg.keyRotationMode);
-    } else throw err1;
-  }
-
-  let cacheFileId = '';
-  if (resumeCache && cFolder) {
-    try { cacheFileId = saveBlobToDriveFolder_(cFolder.id, cacheName, Utilities.newBlob(result.wavBytes, 'audio/wav', cacheName), true).id; } catch (e) {}
-  }
-  return { ok: true, cacheHit: false, cacheFileId: cacheFileId, modelUsed: result.model, keyLabel: result.keyLabel, wavBase64: Utilities.base64Encode(result.wavBytes), byteLength: result.wavBytes.length };
-}
-
-// ---------------------------------------------------------------------
-// 7. Validator, Drive Export, Dual-Host Router & 0-API Backend Self-Test
-// ---------------------------------------------------------------------
-function runStartupValidatorGas_(opts) {
-  const cfg = loadStudioConfig_(), keys = getAllApiKeys_(), loc = getActiveHubAndEpisodeFolder_(cfg, true);
-  let driveOk = false, driveNote = '';
-  if (loc && loc.hub) {
-    try {
-      const probe = saveBlobToDriveFolder_(loc.hub.id, '.monad_gas_probe.tmp', Utilities.newBlob('ok', 'text/plain'), true);
-      Drive.Files.remove(probe.id, { supportsAllDrives: true });
-      driveOk = true; driveNote = (loc.hub.isShortcut ? 'Drive Shortcut' : 'Drive Hub') + ' writable: ' + loc.hub.name;
-    } catch (e) { driveNote = 'Drive write failed (check Edit access): ' + e.message; }
-  } else driveNote = 'Could not resolve Hub folder: ' + cfg.driveFolder;
-  const modelsToCheck = Object.keys(MODEL_THINKING_SUPPORT).filter(m => opts.includePaid || MODEL_THINKING_SUPPORT[m].tier === 'FREE').concat(TTS_MODELS);
-  const modelStatus = {}; let validKeys = 0;
-  if (keys.length) {
-    modelsToCheck.forEach(mid => {
-      let okCnt = 0;
-      keys.forEach(k => {
-        const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + mid, { headers: { 'x-goog-api-key': k }, muteHttpExceptions: true });
-        if (r.getResponseCode() === 200) { okCnt++; if (mid === modelsToCheck[0]) validKeys++; }
-        else if (r.getResponseCode() === 401) markKeyFailure_(k, mid, 'invalid', 0);
-      });
-      modelStatus[mid] = okCnt > 0 ? ('REACHABLE (' + okCnt + '/' + keys.length + ')') : 'BLOCKED';
+// =================================================================================================
+// 1. Dual-Mode Web App Entrypoints (Google Sites iframe ALLOWALL + CORS-Free GitHub Pages POST)
+// =================================================================================================
+function doGet(e) {
+  const params = (e && e.parameter) ? e.parameter : {};
+  if (params.api === "health") {
+    return jsonResponse_({
+      ok: true,
+      version: STUDIO_VERSION,
+      build: STUDIO_BUILD_TS,
+      schema_version: SCHEMA_VERSION,
+      keys: getKeyPoolSummary_()
     });
   }
-  return { ok: true, driveOk: driveOk, driveNote: driveNote, keysTotal: keys.length, keysValid: validKeys, models: modelStatus };
-}
-
-function saveFinalExportToDriveGas_(payload) {
-  const cfg = loadStudioConfig_(), loc = getActiveHubAndEpisodeFolder_(cfg, true);
-  const bytes = Utilities.base64Decode(String(payload.audioBase64 || ''));
-  const fileName = sanitizeFsName_(payload.fileName || 'Tagged_Episode.wav', 'Tagged_Episode.wav');
-  const savedAudio = saveBlobToDriveFolder_(loc.target.id, fileName, Utilities.newBlob(bytes, payload.mimeType || 'audio/wav', fileName), false);
-  let savedSrt = null;
-  if (payload.srtText && String(payload.srtText).trim()) {
-    const srtName = fileName.replace(/\.[^.]+$/, '') + '.srt';
-    savedSrt = saveBlobToDriveFolder_(loc.target.id, srtName, Utilities.newBlob('\uFEFF' + String(payload.srtText), 'text/plain', srtName), true);
-  }
-  const purged = (cfg.autoPurgeCache && Array.isArray(payload.usedCacheIds) && payload.usedCacheIds.length)
-    ? clearDriveChunkCache_(cfg, payload.usedCacheIds)
-    : (enforceDriveCacheBudget_(cfg), { removed: 0, freedMb: 0 });
-  return { ok: true, audioFile: savedAudio, srtFile: savedSrt, episodeFolder: loc.episodeName, cachePurged: purged };
-}
-
-function dispatchApi_(action, payload, token) {
-  if (!verifyRequestToken_(token)) throw new Error('Unauthorized: invalid APP_SECRET passcode.');
-  const p = payload || {}, cfg = loadStudioConfig_();
-  switch (action) {
-    case 'bootstrap': {
-      const loc = getActiveHubAndEpisodeFolder_(cfg, false);
-      const episodes = (loc && loc.epRoot) ? listFilesInFolderV3_(loc.epRoot.id, f => f.mimeType === 'application/vnd.google-apps.folder', 60).map(f => f.name) : [];
-      return { ok: true, version: STUDIO_VERSION, buildTs: STUDIO_BUILD_TS, config: cfg, keyPool: getKeyPoolSummary_(cfg.ttsModel), passcodeProtected: Boolean(getSecretStore_().getProperty('MONAD_APP_SECRET')), hub: loc.hub, episodes: episodes, skills: loadLatestThreeSkillDocs_(cfg.skillsFolder, false), models: MODEL_THINKING_SUPPORT, flowThemes: FLOW_THEME_STYLES };
-    }
-    case 'saveConfig': return { ok: true, config: saveStudioConfig_(p) };
-    case 'saveKeys': return saveApiKeysSecure_(p.primaryKey, p.backupKeys);
-    case 'clearKeys': return clearApiKeysSecure_();
-    case 'resetCooldowns': return resetKeyHealthCache_();
-    case 'setPasscode': return setAppPasscode_(p.passcode);
-    case 'syncSkills': return { ok: true, skills: loadLatestThreeSkillDocs_(p.skillsFolder || cfg.skillsFolder, true) };
-    case 'getSkillPack': return { ok: true, text: getLiveSkillPolicyPack_(12000) };
-    case 'validate': return runStartupValidatorGas_(p);
-    case 'createEpisode': {
-      const loc = getActiveHubAndEpisodeFolder_(cfg, true), epRoot = loc.epRoot || findOrCreateChildFolder_(loc.hub.id, EPISODES_DIR_NAME, true);
-      const sub = findOrCreateChildFolder_(epRoot.id, sanitizeFsName_(p.name, 'Episode_New'), true);
-      saveStudioConfig_({ selectedEpisodeFolder: sub.name });
-      return { ok: true, folder: sub };
-    }
-    case 'listDriveFiles': {
-      const loc = getActiveHubAndEpisodeFolder_(cfg, false);
-      const targetId = p.scope === 'sessions' ? (findOrCreateChildFolder_(loc.hub.id, SAVED_SESSIONS_DIR_NAME, false) || {}).id : (p.scope === 'hub' ? (loc.hub || {}).id : (loc.target || {}).id);
-      const extRe = p.kind === 'audio' ? /\.(mp3|wav|m4a|ogg|opus|flac|aac|mp4|webm)$/i : /\.json$/i;
-      return { ok: true, files: listFilesInFolderV3_(targetId, f => extRe.test(f.name), 100) };
-    }
-    case 'readDriveText': return { ok: true, text: readDriveTextFileById_(p.fileId) };
-    case 'readDriveBinary': {
-      const dl = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(p.fileId) + '?alt=media&supportsAllDrives=true', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
-      if (dl.getResponseCode() !== 200) throw new Error('Drive binary read failed (' + dl.getResponseCode() + ')');
-      return { ok: true, base64: Utilities.base64Encode(dl.getContent()) };
-    }
-    case 'saveJsonToDrive': {
-      const loc = getActiveHubAndEpisodeFolder_(cfg, true), dir = (p.scope === 'sessions') ? findOrCreateChildFolder_(loc.hub.id, SAVED_SESSIONS_DIR_NAME, true) : loc.target;
-      const fn = sanitizeFsName_(p.fileName || 'script.json', 'script.json');
-      return { ok: true, file: saveBlobToDriveFolder_(dir.id, fn, Utilities.newBlob(String(p.content || '[]'), 'application/json', fn), true) };
-    }
-    case 'p1Llm': return Object.assign({ ok: true }, runP1CascadeGas_(p));
-    case 'generateFlow': return generateAndSaveFlowPromptsGas_(p);
-    case 'ttsChunk': return synthesizeSingleChunkGas_(p);
-    case 'saveMasterAudio': return saveFinalExportToDriveGas_(p);
-    case 'purgeCache': return Object.assign({ ok: true }, clearDriveChunkCache_(cfg));
-    case 'sweepCache': return Object.assign({ ok: true }, enforceDriveCacheBudget_(cfg));
-    case 'selfTest': return runGasBackendSelfTest();
-    default: throw new Error('Unknown action: ' + action);
-  }
-}
-
-function doGet() {
-  return HtmlService.createHtmlOutputFromFile('index').setTitle('MONAD TTS Studio ' + STUDIO_VERSION).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  const tpl = HtmlService.createTemplateFromFile("Index");
+  tpl.STUDIO_VERSION = STUDIO_VERSION;
+  tpl.STUDIO_BUILD_TS = STUDIO_BUILD_TS;
+  return tpl
+    .evaluate()
+    .setTitle("MONAD TTS Studio " + STUDIO_VERSION)
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+    .addMetaTag("viewport", "width=device-width, initial-scale=1");
 }
 
 function doPost(e) {
-  let out;
   try {
-    const req = JSON.parse((e && e.postData && e.postData.contents) ? e.postData.contents : '{}');
-    out = dispatchApi_(req.action, req.payload, req.token);
-  } catch (err) { out = { ok: false, error: String(err && err.message ? err.message : err) }; }
-  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+    const raw = (e && e.postData && e.postData.contents) ? String(e.postData.contents) : "{}";
+    const req = JSON.parse(raw);
+    const out = dispatchApiAction_(req.action || "", req.payload || {});
+    return jsonResponse_(out);
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: formatErr_(err) });
+  }
 }
 
-function gasInvoke(action, payload, token) {
-  try { return dispatchApi_(action, payload, token); }
-  catch (err) { return { ok: false, error: String(err && err.message ? err.message : err) }; }
+/** Direct bridge invoked by google.script.run inside Apps Script / Google Sites */
+function apiCall(action, payload) {
+  try {
+    return dispatchApiAction_(String(action || ""), payload || {});
+  } catch (err) {
+    return { ok: false, error: formatErr_(err) };
+  }
 }
 
-function runGasBackendSelfTest() {
-  const checks = [], rec = (name, ok, detail) => checks.push({ test: name, status: ok ? 'PASS' : 'FAIL', detail: detail });
-  const cfg = loadStudioConfig_();
-  rec('1. PropertiesService Config', Boolean(cfg && cfg.ttsModel), 'model=' + cfg.ttsModel + ' | cap=' + cfg.driveCacheMaxMb + 'MB');
-  const hdr = buildWavHeaderBytes_(48000, 24000);
-  rec('2. 44-Byte RIFF WAV Header Builder', hdr.length === 44 && hdr[0] === 82, 'len=' + hdr.length);
-  const scD = buildSpeechConfigGas_(true, 'S1', 'Charon', 'S2', 'Sulafat', 'omit', null, false);
-  const scS = buildSpeechConfigGas_(false, 'S1', 'Sulafat', '', '', 'omit', null, false);
-  rec('3. Gemini 3.8 Speech Config Builder', Array.isArray(scS) && Array.isArray(scD.speakers), 'Single=Array | Dual=SpeakersObj');
-  const hName = computeChunkCacheName_('gemini-3.8-flash-tts', scD, [{ type: 'text', text: 'test' }]);
-  rec('4. SHA-256 Chunk Cache Key', /^[0-9a-f]{24}\.wav$/.test(hName), hName);
-  const norm = normalizeDriveFolderHint_('/content/drive/My Drive/MONAD_TTS_Shared_Hub');
-  rec('5. Colab Drive Path Alias Normalizer (GAS-007)', norm === 'MONAD_TTS_Shared_Hub', norm);
-  try {
-    const loc = getActiveHubAndEpisodeFolder_(cfg, true);
-    rec('6. Drive API v3 Hub & Shortcut Resolver', Boolean(loc && loc.hub && loc.hub.id), 'Hub=' + loc.hub.name + ' | Shortcut=' + loc.hub.isShortcut);
-  } catch (e) { rec('6. Drive API v3 Hub & Shortcut Resolver', false, e.message); }
-  return { ok: checks.every(c => c.status === 'PASS'), version: STUDIO_VERSION, buildTs: STUDIO_BUILD_TS, checks: checks };
+function jsonResponse_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
 }
-// === VERIFIED COMPLETE Code.gs (v4.0.1 — 2026-12-24 22:51 EET) ===
+
+function formatErr_(err) {
+  const msg = (err && err.message) ? String(err.message) : String(err || "Unknown error");
+  return msg.replace(/(AIza[A-Za-z0-9_-]{10,}|AQ\.[A-Za-z0-9_-]{10,})/g, "***");
+}
+
+function dispatchApiAction_(action, p) {
+  switch (action) {
+    case "bootstrap":          return handleBootstrap_(p);
+    case "saveKeys":           return handleSaveKeys_(p);
+    case "clearKeys":          return handleClearKeys_();
+    case "saveConfig":         return handleSaveConfig_(p);
+    case "validateModels":     return handleValidateModels_(p);
+    case "syncSkills":         return handleSyncSkills_(p);
+    case "listDriveHub":       return handleListDriveHub_(p);
+    case "createEpisode":      return handleCreateEpisode_(p);
+    case "loadDriveJson":      return handleLoadDriveJson_(p);
+    case "saveSessionJson":    return handleSaveSessionJson_(p);
+    case "runLlmScript":       return handleRunLlmScript_(p);
+    case "runFlowWave":        return handleRunFlowWave_(p);
+    case "saveFlowPack":       return handleSaveFlowPack_(p);
+    case "synthesizeTtsChunk": return handleSynthesizeTtsChunk_(p);
+    case "saveEpisodeFile":    return handleSaveEpisodeFile_(p);
+    default:
+      return { ok: false, error: "Unknown action: " + action };
+  }
+}
+
+// =================================================================================================
+// 2. Secure API Key Vault (PropertiesService — NEVER Exposed as Plaintext to Client)
+// =================================================================================================
+function parseKeysList_(raw) {
+  if (!raw) return [];
+  const toks = String(raw).trim().split(/[\r\n,;|\s]+/);
+  const out = [];
+  toks.forEach(t => {
+    const clean = t.trim().replace(/^["']|["']$/g, "");
+    if (clean && out.indexOf(clean) === -1) out.push(clean);
+  });
+  return out;
+}
+
+function maskKey_(key, idx) {
+  const k = String(key || "").trim();
+  const m = k.length < 16 ? "***" : (k.slice(0, 4) + "..." + k.slice(-4));
+  return "Key #" + (idx + 1) + " (" + m + ")";
+}
+
+function getAllStoredKeys_() {
+  const sp = PropertiesService.getScriptProperties();
+  const primary = sp.getProperty(PROP_PRIMARY_KEY) || sp.getProperty("GEMINI_API_KEY") || "";
+  const backups = sp.getProperty(PROP_BACKUP_KEYS) || sp.getProperty("GEMINI_BACKUP_KEYS") || "";
+  return parseKeysList_(primary + "\n" + backups);
+}
+
+function getKeyPoolSummary_() {
+  const keys = getAllStoredKeys_();
+  return {
+    count: keys.length,
+    masked: keys.map((k, i) => maskKey_(k, i))
+  };
+}
+
+function handleSaveKeys_(p) {
+  const sp = PropertiesService.getScriptProperties();
+  if (typeof p.primaryKey === "string" && p.primaryKey.trim()) {
+    sp.setProperty(PROP_PRIMARY_KEY, p.primaryKey.trim());
+  }
+  if (typeof p.backupKeys === "string") {
+    sp.setProperty(PROP_BACKUP_KEYS, p.backupKeys.trim());
+  }
+  return { ok: true, keys: getKeyPoolSummary_() };
+}
+
+function handleClearKeys_() {
+  const sp = PropertiesService.getScriptProperties();
+  sp.deleteProperty(PROP_PRIMARY_KEY);
+  sp.deleteProperty(PROP_BACKUP_KEYS);
+  return { ok: true, keys: getKeyPoolSummary_() };
+}
+
+// =================================================================================================
+// 3. Google Drive Hub Manager (100% Schema v2.0 Compatible with Colab v3.8.0!)
+// =================================================================================================
+function sanitizeName_(name, fallback) {
+  const clean = String(name || "").trim().replace(/[\x00-\x1f\x7f\s\/\\:*?"<>|]+/g, "_").replace(/^[_.]+|[_.]+$/g, "");
+  return clean ? clean.slice(0, 140) : (fallback || "Episode");
+}
+
+function getOrCreateSubfolder_(parent, name) {
+  const it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+
+function resolveHubFolder_(hubNameHint) {
+  const sp = PropertiesService.getScriptProperties();
+  const hubPath = String(hubNameHint || sp.getProperty(PROP_HUB_NAME) || DEFAULT_HUB_FOLDER).trim() || DEFAULT_HUB_FOLDER;
+  const segments = hubPath.replace(/\\/g, "/").split("/").filter(s => s && s !== "." && s !== "..");
+  let cur = DriveApp.getRootFolder();
+  segments.forEach(seg => { cur = getOrCreateSubfolder_(cur, seg); });
+  return cur;
+}
+
+function getActiveEpisodeFolder_(hubFolder, epName) {
+  const epRoot = getOrCreateSubfolder_(hubFolder, EPISODES_SUBDIR);
+  const safeEp = sanitizeName_(epName, "Episode_" + Utilities.formatDate(new Date(), "Africa/Cairo", "yyyyMMdd_HHmm"));
+  return getOrCreateSubfolder_(epRoot, safeEp);
+}
+
+function uniqueDriveFileName_(folder, desiredName) {
+  if (!folder.getFilesByName(desiredName).hasNext()) return desiredName;
+  const dot = desiredName.lastIndexOf(".");
+  const base = dot > 0 ? desiredName.slice(0, dot) : desiredName;
+  const ext = dot > 0 ? desiredName.slice(dot) : "";
+  for (let v = 2; v < 500; v++) {
+    const cand = base + "_v" + v + ext;
+    if (!folder.getFilesByName(cand).hasNext()) return cand;
+  }
+  return base + "_" + Date.now() + ext;
+}
+
+function writeTextFileDrive_(folder, filename, content, mimeType, overwrite) {
+  const mime = mimeType || "application/json";
+  if (overwrite) {
+    const it = folder.getFilesByName(filename);
+    if (it.hasNext()) {
+      const existing = it.next();
+      existing.setContent(content);
+      return { id: existing.getId(), name: existing.getName(), url: existing.getUrl() };
+    }
+  }
+  const finalName = overwrite ? filename : uniqueDriveFileName_(folder, filename);
+  const blob = Utilities.newBlob(content, mime, finalName);
+  const created = folder.createFile(blob);
+  return { id: created.getId(), name: created.getName(), url: created.getUrl() };
+}
+
+function readConfigFromHub_(hubFolder) {
+  const it = hubFolder.getFilesByName("studio_config.json");
+  if (!it.hasNext()) return {};
+  try {
+    const obj = JSON.parse(it.next().getBlob().getDataAsString("UTF-8"));
+    if (obj && typeof obj === "object") {
+      delete obj.api_key;
+      delete obj.backup_api_keys;
+      delete obj.primary_api_key;
+      return obj;
+    }
+  } catch (e) {}
+  return {};
+}
+
+function handleBootstrap_(p) {
+  const sp = PropertiesService.getScriptProperties();
+  const hubName = String(p.hubFolder || sp.getProperty(PROP_HUB_NAME) || DEFAULT_HUB_FOLDER);
+  const skillsFolder = String(p.skillsFolder || sp.getProperty(PROP_SKILLS_NAME) || "Gemini Skills");
+  let hubInfo = { episodes: [], jsons: [], config: {}, hubUrl: "" };
+  try {
+    const hub = resolveHubFolder_(hubName);
+    hubInfo = scanHubContents_(hub);
+    hubInfo.config = readConfigFromHub_(hub);
+    hubInfo.hubUrl = hub.getUrl();
+  } catch (e) {
+    hubInfo.driveWarn = formatErr_(e);
+  }
+  return {
+    ok: true,
+    version: STUDIO_VERSION,
+    build: STUDIO_BUILD_TS,
+    schema_version: SCHEMA_VERSION,
+    hubFolder: hubName,
+    skillsFolder: skillsFolder,
+    keys: getKeyPoolSummary_(),
+    hub: hubInfo
+  };
+}
+
+function scanHubContents_(hub) {
+  const episodes = [];
+  const jsons = [];
+  const epRoot = getOrCreateSubfolder_(hub, EPISODES_SUBDIR);
+  const epIt = epRoot.getFolders();
+  while (epIt.hasNext() && episodes.length < 100) {
+    const f = epIt.next();
+    episodes.push({ name: f.getName(), id: f.getId(), updated: f.getLastUpdated().toISOString() });
+  }
+  episodes.sort((a, b) => (b.updated > a.updated ? 1 : -1));
+
+  const sessDir = getOrCreateSubfolder_(hub, SESSIONS_SUBDIR);
+  const sIt = sessDir.getFiles();
+  while (sIt.hasNext() && jsons.length < 80) {
+    const fl = sIt.next();
+    if (fl.getName().toLowerCase().endsWith(".json")) {
+      jsons.push({ label: "[Session] " + fl.getName(), id: fl.getId(), name: fl.getName() });
+    }
+  }
+  if (episodes.length > 0) {
+    const topEp = DriveApp.getFolderById(episodes[0].id);
+    const fIt = topEp.getFiles();
+    while (fIt.hasNext() && jsons.length < 150) {
+      const fl = fIt.next();
+      const nm = fl.getName();
+      if (nm.toLowerCase().endsWith(".json") && nm !== "studio_config.json") {
+        jsons.push({ label: "[" + episodes[0].name + "] " + nm, id: fl.getId(), name: nm });
+      }
+    }
+  }
+  return { episodes: episodes, jsons: jsons };
+}
+
+function handleListDriveHub_(p) {
+  const hub = resolveHubFolder_(p.hubFolder);
+  const scan = scanHubContents_(hub);
+  if (p.episodeFolder) {
+    const epDir = getActiveEpisodeFolder_(hub, p.episodeFolder);
+    const fIt = epDir.getFiles();
+    while (fIt.hasNext()) {
+      const fl = fIt.next();
+      const nm = fl.getName();
+      if (nm.toLowerCase().endsWith(".json") && !scan.jsons.some(x => x.id === fl.getId())) {
+        scan.jsons.unshift({ label: "[" + epDir.getName() + "] " + nm, id: fl.getId(), name: nm });
+      }
+    }
+  }
+  return { ok: true, hubUrl: hub.getUrl(), episodes: scan.episodes, jsons: scan.jsons };
+}
+
+function handleCreateEpisode_(p) {
+  const hub = resolveHubFolder_(p.hubFolder);
+  const ep = getActiveEpisodeFolder_(hub, p.episodeName);
+  return { ok: true, episode: { name: ep.getName(), id: ep.getId(), url: ep.getUrl() } };
+}
+
+function handleSaveConfig_(p) {
+  const sp = PropertiesService.getScriptProperties();
+  if (p.hubFolder) sp.setProperty(PROP_HUB_NAME, String(p.hubFolder).trim());
+  if (p.skillsFolder) sp.setProperty(PROP_SKILLS_NAME, String(p.skillsFolder).trim());
+  const hub = resolveHubFolder_(p.hubFolder);
+  const cleanCfg = Object.assign({}, p.config || {}, {
+    schema_version: SCHEMA_VERSION,
+    api_key: "",
+    backup_api_keys: ""
+  });
+  delete cleanCfg.primary_api_key;
+  const saved = writeTextFileDrive_(hub, "studio_config.json", JSON.stringify(cleanCfg, null, 2), "application/json", true);
+  return { ok: true, saved: saved };
+}
+
+function handleLoadDriveJson_(p) {
+  if (!p.fileId) return { ok: false, error: "Missing fileId." };
+  const fl = DriveApp.getFileById(String(p.fileId));
+  const raw = fl.getBlob().getDataAsString("UTF-8").replace(/^\uFEFF/, "");
+  const parsed = JSON.parse(raw);
+  if (parsed && !Array.isArray(parsed) && Array.isArray(parsed.prompts) && !parsed.turns && !parsed.structured_script) {
+    return { ok: false, error: "'" + fl.getName() + "' is a Flow_Prompts manifest, NOT a TTS script JSON." };
+  }
+  return { ok: true, name: fl.getName(), data: parsed, raw: raw };
+}
+
+function handleSaveSessionJson_(p) {
+  const hub = resolveHubFolder_(p.hubFolder);
+  const sessDir = getOrCreateSubfolder_(hub, SESSIONS_SUBDIR);
+  const stem = sanitizeName_(p.sessionName || "Episode", "Episode");
+  const body = JSON.stringify(Object.assign({ schema_version: SCHEMA_VERSION, saved_at: new Date().toISOString() }, p.session || {}), null, 2);
+  const saved = writeTextFileDrive_(sessDir, stem + ".json", body, "application/json", false);
+  return { ok: true, saved: saved };
+}
+
+function handleSaveEpisodeFile_(p) {
+  const hub = resolveHubFolder_(p.hubFolder);
+  const epDir = getActiveEpisodeFolder_(hub, p.episodeFolder || "Episode_01");
+  const fname = uniqueDriveFileName_(epDir, sanitizeName_(p.baseName || "output", "output") + (p.ext || ".txt"));
+  let blob;
+  if (p.base64Data) {
+    const bytes = Utilities.base64Decode(String(p.base64Data));
+    blob = Utilities.newBlob(bytes, p.mimeType || "application/octet-stream", fname);
+  } else {
+    blob = Utilities.newBlob(String(p.textContent || ""), p.mimeType || "text/plain;charset=utf-8", fname);
+  }
+  const created = epDir.createFile(blob);
+  return { ok: true, file: { id: created.getId(), name: created.getName(), url: created.getUrl() } };
+}
+
+// =================================================================================================
+// 4. 3-Doc Gemini Skills Drive Bridge (Read-Only, Semver Newest)
+// =================================================================================================
+function parseSemverScore_(name) {
+  const m = String(name || "").match(/v(\d+)(?:[._-](\d+))?(?:[._-](\d+))?/i);
+  if (!m) return 0;
+  return (parseInt(m[1] || "0", 10) * 10000) + (parseInt(m[2] || "0", 10) * 100) + parseInt(m[3] || "0", 10);
+}
+
+function loadThreeSkillDocs_() {
+  const it = DriveApp.searchFiles("title contains 'monad-tts-studio' and trashed = false");
+  const buckets = { skill_md: [], schemas_and_tags: [], voices_and_qa: [] };
+  while (it.hasNext()) {
+    const fl = it.next();
+    const nm = fl.getName();
+    const low = nm.toLowerCase();
+    if (low.indexOf("legacy") !== -1 || low.indexOf("copy") !== -1) continue;
+    let role = null;
+    if (low.indexOf("schemas_and_tags") !== -1 || low.indexOf("schema") !== -1) role = "schemas_and_tags";
+    else if (low.indexOf("voices_and_qa") !== -1 || low.indexOf("voices") !== -1) role = "voices_and_qa";
+    else if (low.indexOf("skill") !== -1) role = "skill_md";
+    if (role) buckets[role].push({ file: fl, name: nm, score: parseSemverScore_(nm), updated: fl.getLastUpdated().getTime() });
+  }
+  const docs = {};
+  let totalChars = 0;
+  Object.keys(buckets).forEach(role => {
+    const arr = buckets[role];
+    if (!arr.length) return;
+    arr.sort((a, b) => (b.score - a.score) || (b.updated - a.updated));
+    const pick = arr[0];
+    let text = "";
+    try {
+      if (pick.file.getMimeType() === MimeType.GOOGLE_DOCS) {
+        text = DocumentApp.openById(pick.file.getId()).getBody().getText();
+      } else {
+        text = pick.file.getBlob().getDataAsString("UTF-8");
+      }
+    } catch (e) {}
+    text = String(text || "").trim();
+    if (text) {
+      docs[role] = { title: pick.name, chars: text.length, text: text };
+      totalChars += text.length;
+    }
+  });
+  return { docCount: Object.keys(docs).length, totalChars: totalChars, docs: docs };
+}
+
+function handleSyncSkills_() {
+  const res = loadThreeSkillDocs_();
+  const meta = {};
+  Object.keys(res.docs).forEach(k => { meta[k] = { title: res.docs[k].title, chars: res.docs[k].chars }; });
+  return { ok: true, docCount: res.docCount, totalChars: res.totalChars, docs: meta };
+}
+
+function buildSkillPolicyPack_(maxChars) {
+  const res = loadThreeSkillDocs_();
+  if (!res.docCount) return "";
+  const cap = maxChars || 10000;
+  const parts = ["=== LIVE GEMINI SKILLS DRIVE REFERENCE (Read-Only) ==="];
+  [["skill_md", 0.36], ["schemas_and_tags", 0.40], ["voices_and_qa", 0.24]].forEach(([role, frac]) => {
+    if (res.docs[role]) {
+      const b = Math.floor(cap * frac);
+      parts.push("--- [" + res.docs[role].title + "] ---\n" + res.docs[role].text.slice(0, b));
+    }
+  });
+  return parts.join("\n\n");
+}
+
+// =================================================================================================
+// 5. Gemini v1beta Interactions REST Engine (Multi-Key Rotation + Steps/Outputs Support)
+// =================================================================================================
+function extractInteractionText_(obj) {
+  if (!obj || typeof obj !== "object") return "";
+  const status = String(obj.status || "").toLowerCase();
+  if (status === "incomplete") throw new Error("Interaction incomplete (lower Thinking level).");
+  if (status === "failed" || status === "cancelled") throw new Error("Interaction status: " + status);
+  const parts = [];
+  if (Array.isArray(obj.steps)) {
+    obj.steps.forEach(stp => {
+      if (!stp || (stp.type && stp.type !== "model_output")) return;
+      (stp.content || []).forEach(cb => {
+        if (cb && !cb.thought && cb.type === "text" && typeof cb.text === "string") parts.push(cb.text);
+      });
+    });
+  }
+  if (!parts.length && Array.isArray(obj.outputs)) {
+    obj.outputs.forEach(o => {
+      if (o && !o.thought && o.type === "text" && typeof o.text === "string") parts.push(o.text);
+    });
+  }
+  return parts.join("").trim();
+}
+
+function extractInteractionAudioB64_(obj) {
+  const chunks = [];
+  let mime = "audio/wav";
+  const inspectList = list => {
+    (list || []).forEach(item => {
+      if (!item || typeof item !== "object") return;
+      if ((item.type === "audio" || String(item.mime_type || "").toLowerCase().startsWith("audio/")) && item.data) {
+        if (item.mime_type) mime = item.mime_type;
+        let b64 = String(item.data).trim();
+        if (b64.toLowerCase().startsWith("data:audio") && b64.indexOf(",") !== -1) b64 = b64.split(",")[1];
+        chunks.push(b64);
+      }
+    });
+  };
+  if (Array.isArray(obj.steps)) obj.steps.forEach(s => inspectList(s && s.content));
+  if (!chunks.length && Array.isArray(obj.outputs)) inspectList(obj.outputs);
+  if (!chunks.length && obj.output_audio && obj.output_audio.data) chunks.push(String(obj.output_audio.data));
+  return { chunks: chunks, mime: mime };
+}
+
+function callGeminiInteractionsWithPool_(body, rotationMode, startOffset) {
+  const keys = getAllStoredKeys_();
+  if (!keys.length) throw new Error("No Gemini API keys stored in Script Properties. Add a key in Tab 1 (Setup).");
+  const n = keys.length;
+  const start = (rotationMode === "round_robin" && typeof startOffset === "number") ? (startOffset % n) : 0;
+  let lastErr = "";
+
+  for (let i = 0; i < n; i++) {
+    const idx = (start + i) % n;
+    const apiKey = keys[idx];
+    const klbl = maskKey_(apiKey, idx);
+    const resp = UrlFetchApp.fetch(INTERACTIONS_URL, {
+      method: "post",
+      contentType: "application/json",
+      headers: { "x-goog-api-key": apiKey },
+      payload: JSON.stringify(body),
+      muteHttpExceptions: true
+    });
+    const code = resp.getResponseCode();
+    const txt = resp.getContentText() || "";
+    if (code === 200) {
+      return { data: JSON.parse(txt), keyLabel: klbl };
+    }
+    lastErr = "HTTP " + code + " (" + klbl + "): " + txt.slice(0, 220);
+    if (code === 400) throw new Error(lastErr);
+    if (code === 429 || code === 503 || code === 500 || code === 401 || code === 403) continue;
+    throw new Error(lastErr);
+  }
+  throw new Error("All " + n + " key(s) failed for " + body.model + ". Last: " + lastErr);
+}
+
+function handleValidateModels_(p) {
+  const keys = getAllStoredKeys_();
+  if (!keys.length) return { ok: false, error: "Add at least 1 Gemini API key first." };
+  const llms = FREE_LLM_CASCADE.map(x => x.model).concat(p.includePaid ? PAID_LLM_EXTRA.map(x => x.model) : []);
+  const checkList = llms.concat(TTS_CASCADE, VIDEO_AUX_MODELS);
+  const report = { llm: {}, tts: {}, aux: {}, keysTotal: keys.length };
+  const probeKey = keys[0];
+
+  checkList.forEach(mid => {
+    const r = UrlFetchApp.fetch(MODELS_BASE_URL + encodeURIComponent(mid), {
+      method: "get",
+      headers: { "x-goog-api-key": probeKey },
+      muteHttpExceptions: true
+    });
+    const ok = (r.getResponseCode() === 200);
+    const bucket = TTS_CASCADE.indexOf(mid) !== -1 ? "tts" : (VIDEO_AUX_MODELS.indexOf(mid) !== -1 ? "aux" : "llm");
+    report[bucket][mid] = ok ? "REACHABLE" : ("HTTP " + r.getResponseCode());
+  });
+  return { ok: true, report: report };
+}
+
+// =================================================================================================
+// 6. 4-Mode LLM Script Studio + Google Flow Matrix v2.0 Wave Runner + BiDi SRT + TTS Chunk
+// =================================================================================================
+function handleRunLlmScript_(p) {
+  const isDual = (p.dialogueType !== "single");
+  const s1 = String(p.s1Name || "الشيخ جيمناي").trim();
+  const s2 = String(p.s2Name || "الشيخة جومانة المانجاية").trim();
+  const op = String(p.opMode || "raw_to_json");
+  const sysLines = [
+    "You are an expert Gemini 3.8 TTS vocal director & JSON engineer (" + (p.lang || "Egyptian Arabic") + ").",
+    "Operation: " + op + " | Mode: " + (p.skillMode || "raw_verbatim") + " | Mood: " + (p.mood || "calm"),
+    "Cast: Speaker 1=" + JSON.stringify(s1) + " (" + (p.s1Voice || "Charon") + ")" + (isDual ? ", Speaker 2=" + JSON.stringify(s2) + " (" + (p.s2Voice || "Sulafat") + ")" : " (SINGLE SPEAKER ONLY, zero |pipes|)"),
+    '1. Return strictly valid JSON {"turns":[{"speaker":"...","style":"","text":"..."}]}.',
+    "2. Keep 'style' short English (3-10 words or empty). Allowed point-in-time tags ONLY: " + ALLOWED_VOCAL_TAGS.join(", "),
+    "3. Exclude Markdown, [...], non-vocal SFX (<music>, <applause>), and speaker prefixes inside text."
+  ];
+  if (p.instruction) sysLines.push("4. User Instruction: " + String(p.instruction).slice(0, 1000));
+  if (p.includeDriveSkills) {
+    const pack = buildSkillPolicyPack_(9000);
+    if (pack) sysLines.push("\n" + pack);
+  }
+
+  const cands = [{ model: p.scriptModel || "gemini-helium", level: p.thinkingLevel || "minimal" }];
+  if (p.autoShift !== false) {
+    FREE_LLM_CASCADE.forEach(c => { if (!cands.some(x => x.model === c.model)) cands.push(c); });
+  }
+  let lastErr = "";
+  for (let i = 0; i < Math.min(3, cands.length); i++) {
+    try {
+      const body = {
+        model: cands[i].model,
+        system_instruction: sysLines.join("\n"),
+        input: [{ type: "user_input", content: [{ type: "text", text: String(p.userPrompt || "") }] }],
+        generation_config: { thinking_level: cands[i].level, thinking_summaries: "none", max_output_tokens: 65536 },
+        response_format: { type: "text", mime_type: "application/json", schema: INLINE_SCRIPT_SCHEMA }
+      };
+      const res = callGeminiInteractionsWithPool_(body, p.rotationMode || "failover", i);
+      const rawTxt = extractInteractionText_(res.data);
+      const parsed = JSON.parse(rawTxt);
+      return { ok: true, turns: parsed.turns || [], modelUsed: cands[i].model, keyLabel: res.keyLabel };
+    } catch (e) {
+      lastErr = formatErr_(e);
+    }
+  }
+  return { ok: false, error: "LLM Script Studio failed: " + lastErr };
+}
+
+function composeNanoBananaSlatePrompt_(cleanPrompt, slateCode, startSec, slateMode, safeBottomPct, baseNegative) {
+  const cleanP = String(cleanPrompt || "").replace(/\s+/g, " ").trim();
+  const safePct = Math.max(5, Math.min(15, parseInt(safeBottomPct || 8, 10) || 8));
+  const neg = String(baseNegative || "speech bubbles, captions, subtitles, watermarks, logos, distorted anatomy").trim();
+  if (slateMode === "off") {
+    return {
+      visual_prompt: cleanP + " Zero written text, zero subtitles, and zero watermarks anywhere in the image.",
+      slate_text: "",
+      negative_prompt: neg.toLowerCase().indexOf("text") !== -1 ? neg : ("text, letters, " + neg)
+    };
+  }
+  const s = Math.max(0, Math.round(Number(startSec || 0)));
+  const mm = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  const slateTxt = (slateMode === "code_time") ? (slateCode + " " + mm + ":" + ss) : slateCode;
+  const filteredNeg = neg.split(",").map(x => x.trim()).filter(x => x && ["text", "any text", "letters", "numbers", "writing", "typography"].indexOf(x.toLowerCase()) === -1);
+  const safeNeg = filteredNeg.length ? filteredNeg.join(", ") : "speech bubbles, dialogue boxes, captions, watermarks, logos";
+  const clause =
+    " Composition rule: keep all main subjects, faces, hands, and focal action strictly above the bottom " + safePct + "% safe margin. " +
+    'In the extreme bottom-left corner (height no larger than 4% of the frame), place a tiny solid matte-black rectangular micro-badge displaying crisp bold white monospace text reading exactly "' + slateTxt + '". ' +
+    "Render no other text, letters, speech bubbles, subtitles, or watermarks anywhere else in the image.";
+  return { visual_prompt: cleanP + clause, slate_text: slateTxt, negative_prompt: safeNeg };
+}
+
+function handleRunFlowWave_(p) {
+  const slots = Array.isArray(p.slots) ? p.slots : [];
+  if (!slots.length) return { ok: false, error: "Wave has 0 slots." };
+  const themeKey = p.themeKey || "sacred_safe_space";
+  const directive = FLOW_THEME_DIRECTIVES[themeKey] || FLOW_THEME_DIRECTIVES.sacred_safe_space;
+  const safePct = parseInt(p.safeBottomPct || 8, 10) || 8;
+  const sysLines = [
+    "You are an elite Visual Director creating sequential image prompts for Google Flow (Nano Banana 3 / Nano Banana 2.1).",
+    "Mandatory Art Direction: " + directive,
+    "Aspect Ratio: " + (p.aspectRatio || "16:9") + " | Wave " + (p.waveIdx || 1) + "/" + (p.totalWaves || 1),
+    "1. Return strictly valid JSON matching schema with 'visual_bible' and 'scenes' for EVERY requested index.",
+    "2. Write 'visual_prompt_clean' as 2-3 vivid English sentences framing all faces/subjects above the bottom " + safePct + "% margin.",
+    "3. Do NOT mention any corner badge, code, or text inside 'visual_prompt_clean' (injected deterministically afterward).",
+    "4. Provide 'visual_slug_keywords' (3-6 distinct English nouns/actions) for N×M filename & embedding alignment.",
+    "5. Never include blanket 'text' in negative_prompt."
+  ];
+  if (p.lockedVisualBible) sysLines.push("6. LOCKED VISUAL BIBLE:\n" + String(p.lockedVisualBible).slice(0, 1200));
+  if (p.prevSummary) sysLines.push("7. PREVIOUS SCENES:\n" + String(p.prevSummary).slice(0, 700));
+  if (p.extraNote) sysLines.push("8. User Note: " + String(p.extraNote).slice(0, 600));
+
+  const userPayload = slots.map(s => ({
+    index: s.index, slate_code: s.slate_code,
+    timestamp: s.start_srt + " --> " + s.end_srt, duration_sec: s.duration_sec,
+    spoken_excerpt: s.spoken_excerpt
+  }));
+  const body = {
+    model: p.scriptModel || "gemini-helium",
+    system_instruction: sysLines.join("\n"),
+    input: [{ type: "user_input", content: [{ type: "text", text: "Episode: " + (p.episodeName || "Episode") + "\nGenerate EXACTLY " + slots.length + " sequential scenes:\n" + JSON.stringify(userPayload, null, 2) }] }],
+    generation_config: { thinking_level: p.thinkingLevel || "minimal", thinking_summaries: "none", max_output_tokens: 65536 },
+    response_format: { type: "text", mime_type: "application/json", schema: FLOW_WAVE_SCHEMA }
+  };
+  const res = callGeminiInteractionsWithPool_(body, "round_robin", (p.waveIdx || 1) - 1);
+  const parsed = JSON.parse(extractInteractionText_(res.data));
+  const aiScenes = Array.isArray(parsed.scenes) ? parsed.scenes : [];
+  const byIdx = {};
+  aiScenes.forEach(sc => { if (sc && sc.index) byIdx[Number(sc.index)] = sc; });
+
+  const merged = slots.map((slot, pos) => {
+    const ai = byIdx[slot.index] || aiScenes[pos] || {};
+    const cleanVp = String(ai.visual_prompt_clean || ai.visual_prompt || (directive + " Scene illustrating: " + String(slot.spoken_excerpt || "").slice(0, 140))).trim();
+    const kws = Array.isArray(ai.visual_slug_keywords) && ai.visual_slug_keywords.length ? ai.visual_slug_keywords.slice(0, 6) : ["sanctuary", "atmospheric", "scene"];
+    const composed = composeNanoBananaSlatePrompt_(cleanVp, slot.slate_code, slot.start_sec, p.slateMode || "code_only", safePct, ai.negative_prompt || "");
+    return Object.assign({}, slot, {
+      slate_mode: p.slateMode || "code_only",
+      slate_text: composed.slate_text,
+      safe_bottom_pct: safePct,
+      visual_prompt: composed.visual_prompt,
+      visual_prompt_clean: cleanVp,
+      visual_slug_keywords: kws,
+      camera_motion: String(ai.camera_motion || "gentle slow push-in").trim(),
+      mood_palette: String(ai.mood_palette || "").trim(),
+      negative_prompt: composed.negative_prompt
+    });
+  });
+
+  return { ok: true, scenes: merged, visual_bible: String(parsed.visual_bible || ""), modelUsed: body.model, keyLabel: res.keyLabel };
+}
+
+function handleSaveFlowPack_(p) {
+  const hub = resolveHubFolder_(p.hubFolder);
+  const epDir = getActiveEpisodeFolder_(hub, p.episodeFolder || p.episodeName || "Episode_01");
+  const base = sanitizeName_(p.episodeName || "Episode", "Episode");
+  const jsonF = writeTextFileDrive_(epDir, base + "_Flow_Prompts.json", JSON.stringify(p.manifest, null, 2), "application/json", false);
+  const txtF = writeTextFileDrive_(epDir, base + "_Flow_Prompts.txt", String(p.txtContent || ""), "text/plain;charset=utf-8", false);
+  const csvF = writeTextFileDrive_(epDir, base + "_Flow_Prompts.csv", "\uFEFF" + String(p.csvContent || ""), "text/csv;charset=utf-8", false);
+  return { ok: true, files: { json: jsonF, txt: txtF, csv: csvF } };
+}
+
+function handleSynthesizeTtsChunk_(p) {
+  const isDual = (p.dialogueType !== "single");
+  const s1 = String(p.s1Name || "الشيخ جيمناي").trim();
+  const s2 = String(p.s2Name || "الشيخة جومانة المانجاية").trim();
+  const v1 = String(p.s1Voice || "Charon").trim();
+  const v2 = String(p.s2Voice || "Sulafat").trim();
+  const tn = p.textNorm;
+  const turns = Array.isArray(p.turns) ? p.turns : [];
+  if (!turns.length) return { ok: false, error: "Chunk has 0 turns." };
+
+  const speechCfg = isDual
+    ? Object.assign({ speakers: [{ speaker: s1, voice: v1 }, { speaker: s2, voice: v2 }] }, (tn === "enabled" || tn === "disabled") ? { text_normalization: tn } : {})
+    : ((tn === "enabled" || tn === "disabled") ? { speakers: [{ voice: v1 }], text_normalization: tn } : [{ voice: v1 }]);
+
+  const contentItems = turns.map(t => {
+    const annot = { type: "speech_metadata" };
+    if (t.style && String(t.style).trim()) annot.style = String(t.style).trim();
+    if (isDual) annot.speaker = (String(t.speaker || "").trim() === s2) ? s2 : s1;
+    const item = { type: "text", text: String(t.text || "").trim() };
+    if (Object.keys(annot).length > 1) item.annotations = [annot];
+    return item;
+  }).filter(x => x.text);
+
+  const models = [p.ttsModel || "gemini-3.8-flash-tts"];
+  if (p.autoShiftTts !== false && models[0] === "gemini-3.8-flash-tts") models.push("gemini-3.8-flash-lite-tts");
+  let lastErr = "";
+
+  for (let m = 0; m < models.length; m++) {
+    try {
+      const body = {
+        model: models[m],
+        input: [{ type: "user_input", content: contentItems }],
+        response_format: { type: "audio", mime_type: "audio/wav", sample_rate: 24000 },
+        generation_config: { speech_config: speechCfg }
+      };
+      const res = callGeminiInteractionsWithPool_(body, p.rotationMode || "failover", p.chunkIndex || 0);
+      const aud = extractInteractionAudioB64_(res.data);
+      if (!aud.chunks.length) throw new Error("Empty audio returned from " + models[m]);
+      return {
+        ok: true,
+        wavChunksBase64: aud.chunks,
+        mimeType: aud.mime,
+        modelUsed: models[m],
+        keyLabel: res.keyLabel
+      };
+    } catch (e) {
+      lastErr = formatErr_(e);
+    }
+  }
+  return { ok: false, error: "TTS chunk failed: " + lastErr };
+}
+// === VERIFIED END OF WEB CP1 (Code.gs) ===
