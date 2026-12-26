@@ -3,785 +3,897 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MONAD TTS Studio v4.0.1 (2026-12-24 22:54 EET) — Safe Space Audio Creation</title>
-  <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
+  <base target="_top" />
+  <title>MONAD TTS Studio v3.8.0 (2026-12-26 03:07 EET)</title>
   <style>
-    :root { --bg:#020617; --surface:#0f172a; --surface2:#1e293b; --border:#334155; --text:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; }
-    * { box-sizing:border-box; }
-    body { margin:0; padding:12px; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; font-size:13px; line-height:1.45; }
-    .wrap { max-width:1180px; margin:0 auto; }
-    .hdr { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; padding:11px 15px; border-radius:11px; border:1px solid var(--border); background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%); margin-bottom:8px; }
-    .hdr-title { font-size:16px; font-weight:800; color:var(--accent); }
-    .hdr-sub { font-size:11px; color:var(--muted); margin-left:8px; }
-    .pills { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-    .pill { padding:3px 9px; border-radius:999px; font-size:11px; font-weight:600; background:var(--surface2); border:1px solid #475569; color:#cbd5e1; }
-    .pill.ok { background:#064e3b; border-color:#16a34a; color:#86efac; }
-    .pill.warn { background:#451a03; border-color:#d97706; color:#fde68a; }
-    .pill.info { background:#0c4a6e; border-color:#0284c7; color:#bae6fd; }
-    .card { background:var(--surface); border:1px solid var(--border); border-radius:9px; padding:10px 12px; margin-bottom:8px; }
-    .sec-hdr { margin:8px 0 6px 0; padding:5px 10px; background:#020617; border-left:3px solid var(--accent); border-radius:4px; font-weight:700; font-size:12px; color:#f1f5f9; }
-    .sec-hdr span { color:var(--muted); font-weight:400; margin-left:8px; font-size:11px; }
-    .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:6px; }
-    .field { display:flex; flex-direction:column; gap:2px; flex:1 1 170px; min-width:140px; }
-    .field.sm { flex:0 1 130px; min-width:110px; }
-    .field.lg { flex:2 1 280px; }
-    label { font-size:11px; color:var(--muted); font-weight:600; }
-    input[type="text"],input[type="password"],input[type="number"],select,textarea { width:100%; padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:#020617; color:var(--text); font-size:12px; font-family:inherit; }
-    textarea { resize:vertical; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
-    input[type="range"] { width:100%; accent-color:var(--accent); }
-    input[type="file"] { font-size:11px; color:var(--muted); }
-    .chk { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; }
-    button { padding:7px 12px; border-radius:6px; border:1px solid var(--border); background:var(--surface2); color:var(--text); font-size:12px; font-weight:600; cursor:pointer; }
-    button:hover:not(:disabled) { border-color:var(--accent); opacity:.95; }
-    button:disabled { opacity:.45; cursor:not-allowed; }
-    button.primary { background:#0284c7; border-color:#38bdf8; color:#fff; }
-    button.success { background:#15803d; border-color:#22c55e; color:#fff; }
-    button.warning { background:#b45309; border-color:#f59e0b; color:#fff; }
-    button.danger { background:#b91c1c; border-color:#ef4444; color:#fff; }
-    button.active-tab { background:#0369a1; border-color:#38bdf8; color:#fff; }
-    .panel { display:none; } .panel.open { display:block; }
-    .panel-hdr { display:flex; justify-content:space-between; align-items:center; padding-bottom:6px; margin-bottom:8px; border-bottom:1px solid var(--border); font-weight:700; color:var(--accent); font-size:13px; }
-    .stepper { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 10px; background:#020617; border:1px solid var(--surface2); border-radius:7px; margin-bottom:6px; }
-    .step { padding:2px 9px; border-radius:999px; font-size:11px; font-weight:600; background:var(--surface); border:1px solid var(--border); color:#64748b; }
-    .step.active { background:#0c4a6e; border-color:#0284c7; color:#38bdf8; }
-    .step.done { background:#052e16; border-color:#16a34a; color:#4ade80; }
-    .step.err { background:#450a0a; border-color:#ef4444; color:#fca5a5; }
-    .prog-wrap { width:100%; height:14px; background:#020617; border:1px solid var(--border); border-radius:999px; overflow:hidden; }
-    .prog-bar { height:100%; width:0%; background:var(--accent); transition:width .2s; }
-    .prog-bar.ok { background:var(--ok); } .prog-bar.warn { background:var(--warn); } .prog-bar.err { background:var(--err); }
-    .chips { display:flex; flex-wrap:wrap; gap:4px; margin:5px 0; }
-    .chip { padding:2px 7px; border-radius:5px; font-size:11px; font-family:monospace; background:var(--surface); border:1px solid var(--border); color:var(--muted); }
-    .chip.run { background:#0c4a6e; border-color:#0284c7; color:#38bdf8; }
-    .chip.ok { background:#052e16; border-color:#16a34a; color:#4ade80; }
-    .chip.cache { background:#172554; border-color:#3b82f6; color:#93c5fd; }
-    .chip.err { background:#450a0a; border-color:#ef4444; color:#fca5a5; }
-    .status-banner { padding:8px 12px; border-radius:7px; background:#020617; border-left:4px solid var(--accent); color:var(--accent); font-weight:600; font-size:12px; margin:6px 0; }
-    .info-box { padding:7px 10px; border-radius:7px; background:#020617; border:1px solid var(--border); font-size:11.5px; color:#cbd5e1; margin:5px 0; line-height:1.5; }
-    .info-box.ok { background:#052e16; border-color:#16a34a; color:#dcfce7; }
-    .info-box.warn { background:#451a03; border-color:#f59e0b; color:#fde68a; }
-    .log-box { background:#020617; border:1px solid var(--border); border-radius:6px; padding:8px 10px; height:150px; overflow-y:auto; font-family:monospace; font-size:11px; color:#e2e8f0; white-space:pre-wrap; }
-    audio { width:100%; margin-top:4px; height:34px; }
-    code { color:#93c5fd; font-family:monospace; } a { color:#38bdf8; }
+    :root {
+      --bg: #020617; --card: #0f172a; --card2: #1e293b; --border: #334155;
+      --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8;
+      --ok: #22c55e; --warn: #f59e0b; --err: #ef4444; --purple: #a855f7;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); font-size: 13px; line-height: 1.45; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 12px; }
+    .hdr { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px; border-radius: 12px; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); border: 1px solid var(--border); margin-bottom: 10px; }
+    .hdr h1 { margin: 0; font-size: 17px; color: var(--accent); display: flex; align-items: center; gap: 8px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #1e293b; border: 1px solid #475569; color: #cbd5e1; }
+    .pill.ok { background: #052e16; border-color: #16a34a; color: #86efac; }
+    .pill.warn { background: #451a03; border-color: #d97706; color: #fde68a; }
+    .pill.info { background: #0c4a6e; border-color: #0284c7; color: #bae6fd; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .tab-btn { background: var(--card); color: #cbd5e1; border: 1px solid var(--border); padding: 8px 13px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 12px; transition: .15s; }
+    .tab-btn:hover { border-color: var(--accent); color: #fff; }
+    .tab-btn.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    .panel { display: none; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 10px; }
+    .panel.active { display: block; }
+    .sec { margin: 10px 0 8px; padding: 5px 10px; background: #020617; border-left: 3px solid var(--accent); border-radius: 4px; font-weight: 700; font-size: 12px; color: #f1f5f9; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-bottom: 8px; }
+    .fg { display: flex; flex-direction: column; gap: 3px; flex: 1 1 170px; min-width: 130px; }
+    .fg.w2 { flex: 2 1 280px; }
+    .fg.w3 { flex: 3 1 420px; }
+    .fg.sm { flex: 0 1 115px; min-width: 95px; }
+    label { font-size: 11px; color: var(--muted); font-weight: 600; }
+    input[type="text"], input[type="password"], input[type="number"], input[type="url"], select, textarea {
+      width: 100%; background: #020617; color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 7px 9px; font-size: 12px; font-family: inherit;
+    }
+    textarea { min-height: 110px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .rtl { direction: rtl; text-align: right; }
+    .chk-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 6px 0; }
+    .chk-row label { display: inline-flex; align-items: center; gap: 5px; color: #e2e8f0; cursor: pointer; font-size: 12px; }
+    .btn { background: #1e293b; color: #f8fafc; border: 1px solid #475569; padding: 7px 12px; border-radius: 7px; cursor: pointer; font-weight: 600; font-size: 12px; white-space: nowrap; }
+    .btn:hover:not(:disabled) { border-color: var(--accent); background: #334155; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn.primary { background: #0284c7; border-color: #38bdf8; }
+    .btn.ok { background: #15803d; border-color: #22c55e; }
+    .btn.warn { background: #b45309; border-color: #f59e0b; }
+    .btn.err { background: #b91c1c; border-color: #ef4444; }
+    .card-info { padding: 8px 11px; border-radius: 7px; background: #020617; border: 1px solid var(--border); font-size: 12px; margin: 6px 0; line-height: 1.5; }
+    .card-info.blue { background: #082f49; border-color: #0284c7; color: #bae6fd; }
+    .card-info.green { background: #052e16; border-color: #16a34a; color: #dcfce7; }
+    .card-info.amber { background: #451a03; border-color: #f59e0b; color: #fde68a; }
+    .status-bar { padding: 8px 12px; border-radius: 8px; background: var(--card); border-left: 4px solid var(--accent); font-weight: 600; font-size: 12px; margin-bottom: 8px; }
+    .prog-wrap { background: #020617; border: 1px solid var(--border); border-radius: 999px; height: 14px; overflow: hidden; margin-bottom: 6px; }
+    .prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0284c7, #38bdf8); transition: width .2s; }
+    .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+    .chip { padding: 2px 7px; border-radius: 5px; font-family: monospace; font-size: 11px; border: 1px solid var(--border); background: #0f172a; color: #94a3b8; }
+    .chip.running { background: #0c4a6e; border-color: #38bdf8; color: #e0f2fe; }
+    .chip.done { background: #052e16; border-color: #22c55e; color: #86efac; }
+    .chip.error { background: #450a0a; border-color: #ef4444; color: #fecaca; }
+    .log-box { background: #020617; border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; font-family: ui-monospace, monospace; font-size: 11px; color: #cbd5e1; height: 140px; overflow-y: auto; white-space: pre-wrap; }
+    audio { width: 100%; margin-top: 6px; }
+    code { color: #93c5fd; font-family: ui-monospace, monospace; }
   </style>
 </head>
 <body>
 <div class="wrap">
   <div class="hdr">
-    <div><span class="hdr-title">🎙️ MONAD TTS Studio v4.0.1</span><span class="hdr-sub">2026-12-24 22:54 EET · 48kHz WebAudio DSP</span></div>
+    <div>
+      <h1>🎙️ MONAD TTS Studio v3.8.0 <span style="font-size:11px;color:#94a3b8;font-weight:500">2026-12-26 03:07 EET</span></h1>
+    </div>
     <div class="pills">
-      <span id="pill-host" class="pill info">🌐 Detecting Host...</span>
-      <span id="pill-drive" class="pill">☁️ Drive: —</span>
-      <span id="pill-skills" class="pill">📚 Skills 0/3</span>
-      <span id="pill-quota" class="pill info">📊 LLM: 0 · TTS: 0</span>
+      <span id="pill-env" class="pill info">Detecting Transport...</span>
+      <span id="pill-keys" class="pill warn">🔑 Keys: 0</span>
+      <span id="pill-skills" class="pill">📚 Skills: 0/3</span>
+      <span id="pill-schema" class="pill ok">Schema v2.0 · Flow v2.0</span>
     </div>
   </div>
 
-  <div id="remote-conn-card" class="card" style="display:none;border-color:#0284c7;">
-    <div class="sec-hdr">🔌 GitHub Pages / Google Sites → Apps Script Backend Connector <span>Zero-CORS POST text/plain</span></div>
-    <div class="row">
-      <div class="field lg"><label>Apps Script Web App URL (/exec)</label><input id="inp-gas-url" type="text" placeholder="https://script.google.com/macros/s/AKfycb.../exec" /></div>
-      <div class="field"><label>APP_SECRET Passcode (optional)</label><input id="inp-gas-token" type="password" placeholder="Leave blank if unprotected" /></div>
-      <div class="field sm" style="justify-content:flex-end;"><label>&nbsp;</label><button class="primary" onclick="connectAndBootstrap()">🔌 Connect</button></div>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="row" style="margin-bottom:0;">
-      <button id="tab-setup" onclick="togglePanel('setup')">⚙️ 0. Setup &amp; 3-Doc Skills</button>
-      <button id="tab-cast" onclick="togglePanel('cast')">🎭 1. Cast &amp; Voices</button>
-      <button id="tab-script" onclick="togglePanel('script')">📝 2. LLM Studio &amp; Flow</button>
-      <button id="tab-branding" onclick="togglePanel('branding')">🎚️ 3. 48kHz DSP &amp; Meta</button>
-      <button id="tab-synth" onclick="togglePanel('synth')">🎙️ 4. TTS Master</button>
-      <button id="tab-diag" onclick="togglePanel('diag')">🛡️ 5. Diagnostics</button>
-      <button class="warning" onclick="collapseAllPanels()">🧹 Collapse All</button>
-      <button onclick="toggleRemoteBar()" title="Configure GAS /exec URL">🔌 Backend URL</button>
-    </div>
-  </div>
-
-  <!-- PIPELINE 0: SETUP -->
-  <div id="p-setup" class="card panel">
-    <div class="panel-hdr"><span>⚙️ 0. Setup — API Keys, Drive Shortcuts, Cache Caps &amp; 3-Doc Skill Bridge</span><button onclick="togglePanel('setup')">✖ Close</button></div>
-    <div class="sec-hdr">🔑 Gemini API Keys &amp; Security <span>PropertiesService only — never saved to Drive</span></div>
-    <div class="row">
-      <div class="field lg"><label>Primary Gemini API Key</label><input id="inp-key1" type="password" placeholder="AIza..." /></div>
-      <div class="field lg"><label>Backup Keys (comma/space separated)</label><input id="inp-key-bk" type="password" placeholder="Optional failover/rotation keys" /></div>
-    </div>
-    <div class="row">
-      <button class="success" onclick="saveKeysUi()">🚀 Save Keys Securely</button>
-      <button class="danger" onclick="clearKeysUi()">🗑️ Clear Keys</button>
-      <button class="primary" onclick="resetCooldownsUi()">🔓 Reset Cooldowns</button>
-      <div class="field"><label>Optional Web App Passcode (APP_SECRET)</label><input id="inp-new-pass" type="password" placeholder="Lock public /exec URL" /></div>
-      <button onclick="savePasscodeUi()">🔐 Save Passcode</button>
-    </div>
-    <div id="key-pool-badge" class="info-box">🔑 Key Pool: Loading...</div>
-    <div class="sec-hdr">📚 3-Doc Gemini Skills Drive Bridge <span>Shortcut &amp; Shared Drive aware, skips legacy/</span></div>
-    <div class="row">
-      <div class="field lg"><label>Skills Folder Path or Drive Folder ID</label><input id="cfg-skillsFolder" type="text" value="Gemini Skills/Gemini Skills" /></div>
-      <label class="chk"><input id="cfg-useDriveSkillsInLlm" type="checkbox" checked /> Inject into LLM</label>
-      <button class="success" onclick="syncSkillsUi()">📚 Sync 3 Skill Docs</button>
-      <button onclick="inspectSkillsUi()">👁️ Inspect</button>
-    </div>
-    <div id="skills-badge" class="info-box">📚 Skills: not synced yet.</div>
-    <textarea id="skills-preview" rows="5" style="display:none;margin-top:4px;"></textarea>
-    <div class="sec-hdr">📁 Google Drive Hub, Shortcuts, Episodes &amp; JSON Loader</div>
-    <div class="row">
-      <div class="field lg"><label>Shared Hub Folder Name or Drive Folder ID</label><input id="cfg-driveFolder" type="text" value="MONAD_TTS_Shared_Hub" /></div>
-      <div class="field"><label>Episode / Session Name</label><input id="cfg-sessionName" type="text" value="New_Session" /></div>
-      <div class="field"><label>Save Target</label><select id="cfg-saveTarget"><option value="episode">Drive Episodes/&lt;name&gt;</option><option value="root">Drive Hub Root</option></select></div>
-    </div>
-    <div class="row">
-      <div class="field"><label>Existing Episodes/</label><select id="cfg-selectedEpisodeFolder"><option value="">(Auto / Session Name)</option></select></div>
-      <div class="field"><label>Create New Episode Folder</label><input id="inp-new-ep" type="text" placeholder="Episode_01..." /></div>
-      <button class="success" onclick="createEpisodeUi()">➕ Create Episode</button>
-      <button class="primary" onclick="runValidatorUi()">🩺 Startup Validator</button>
-    </div>
-    <div class="row">
-      <div class="field sm"><label>JSON Scope</label><select id="sel-json-scope"><option value="episode">Active Episode</option><option value="sessions">Saved Sessions</option><option value="hub">Hub Root</option></select></div>
-      <div class="field lg"><label>Drive JSON Files</label><select id="sel-drive-json"><option value="">Click Scan Drive JSON</option></select></div>
-      <button onclick="scanDriveJsonUi()">🔍 Scan JSON</button>
-      <button class="success" onclick="loadDriveJsonUi()">📂 Load JSON</button>
-      <button class="primary" onclick="saveSessionToDriveUi()">💾 Save Session</button>
-    </div>
-    <div id="validator-out" class="info-box" style="display:none;"></div>
-    <div class="sec-hdr">🎛️ Models, GAS-Safe Batching &amp; Drive Chunk Cache Caps</div>
-    <div class="row">
-      <div class="field"><label>P1 LLM Model</label><select id="cfg-scriptModel"></select></div>
-      <div class="field sm"><label>Thinking</label><select id="cfg-thinkingLevel"><option>minimal</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option></select></div>
-      <div class="field"><label>Skill Mode</label><select id="cfg-skillMode"><option value="raw_verbatim">Mode 1: Raw Verbatim</option><option value="dialogue_camouflage">Mode 2: Dialogue Camo</option><option value="full_scenario">Mode 3: Full Scenario</option></select></div>
-      <div class="field"><label>TTS Model</label><select id="cfg-ttsModel"><option value="gemini-3.8-flash-tts">Gemini 3.8 Flash TTS</option><option value="gemini-3.8-flash-lite-tts">Gemini 3.8 Flash-Lite TTS</option></select></div>
-    </div>
-    <div class="row">
-      <div class="field sm"><label>TextNorm</label><select id="cfg-textNormalization"><option value="omit">omit (Default)</option><option value="disabled">disabled (Arabic)</option><option value="enabled">enabled (Numbers)</option></select></div>
-      <div class="field"><label>Batch Profile (GAS &lt;60s Safe)</label><select id="cfg-batchPacking"><option value="gas_safe">⭐ GAS Safe (~90s / 12sw)</option><option value="dual_critical_40s">Dual Critical (~40s / 6sw)</option><option value="dual_safe">Dual Safe (~2.5m / 16sw)</option><option value="balanced">Balanced (~4m / 24sw)</option></select></div>
-      <div class="field sm"><label>Key Rotation</label><select id="cfg-keyRotationMode"><option value="failover">Failover</option><option value="round_robin">Round-Robin</option></select></div>
-      <div class="field sm"><label>Drive Cache MB</label><input id="cfg-driveCacheMaxMb" type="number" min="32" max="1024" value="200" /></div>
-      <div class="field sm"><label>TTL (hours)</label><input id="cfg-cacheTtlHours" type="number" min="1" max="168" value="24" /></div>
-    </div>
-    <div class="row">
-      <label class="chk"><input id="cfg-resumeChunkCache" type="checkbox" checked /> Resume Drive Cache</label>
-      <label class="chk"><input id="cfg-autoPurgeCache" type="checkbox" checked /> Auto-Purge Cache</label>
-      <label class="chk"><input id="cfg-autoShiftModels" type="checkbox" checked /> Auto-Shift P1</label>
-      <label class="chk"><input id="cfg-includePaidModels" type="checkbox" /> Allow Paid P1</label>
-      <label class="chk"><input id="cfg-autoShiftTts" type="checkbox" checked /> Shift TTS (Ch1)</label>
-      <button onclick="sweepCacheUi()">🧽 LRU Sweep</button>
-      <button class="danger" onclick="purgeCacheUi()">🧹 Purge Drive Cache</button>
-      <button class="success" onclick="saveConfigUi()">💾 Save Config</button>
-    </div>
-  </div>
-
-  <!-- PIPELINE 1: CAST -->
-  <div id="p-cast" class="card panel">
-    <div class="panel-hdr"><span>🎭 1. Cast &amp; Voices — Speakers, Language &amp; Mood</span><button onclick="togglePanel('cast')">✖ Close</button></div>
-    <div class="row">
-      <div class="field"><label>Dialogue Mode</label><select id="cfg-dialogueType" onchange="syncCastVisibility()"><option value="dual">Dual-Speaker (2 Voices)</option><option value="single">Single-Speaker (1 Voice)</option></select></div>
-      <div class="field"><label>Language</label><select id="cfg-lang"><option>Egyptian Arabic</option><option>Modern Standard Arabic</option><option>Arabic + English</option><option>English</option></select></div>
-      <div class="field"><label>Mood</label><select id="cfg-mood"><option value="calm">Calm / Meditative</option><option value="warm">Warm Conversational</option><option value="narrative">Narrative / Doc</option><option value="energetic">Energetic</option><option value="dramatic">Dramatic</option></select></div>
-    </div>
-    <div class="row">
-      <div class="field"><label>Speaker 1 Name</label><input id="cfg-s1Name" type="text" value="الشيخ جيمناي" /></div>
-      <div class="field lg"><label>Speaker 1 Voice (30 Verified Voices)</label><select id="cfg-s1Voice"></select></div>
-    </div>
-    <div id="row-s2" class="row">
-      <div class="field"><label>Speaker 2 Name</label><input id="cfg-s2Name" type="text" value="الشيخة جومانة المانجاية" /></div>
-      <div class="field lg"><label>Speaker 2 Voice</label><select id="cfg-s2Voice"></select></div>
-    </div>
-  </div>
-
-  <!-- PIPELINE 2: LLM SCRIPT & FLOW -->
-  <div id="p-script" class="card panel">
-    <div class="panel-hdr"><span>📝 2. LLM Script Studio (3-Doc Linked) &amp; Google Flow Storyboard Generator</span><button onclick="togglePanel('script')">✖ Close</button></div>
-    <div class="row">
-      <div class="field lg"><label>LLM Action</label><select id="sel-llm-op"><option value="raw_to_json">1. Raw Text → Exact TTS JSON (Skill Mode)</option><option value="edit_json">2. Edit / Add / Modify Existing JSON</option><option value="tag_only">3. Auto-Tag Only (Strict Verbatim)</option><option value="convert_speakers">4. Convert Single ↔ Dual (LLM Rewrite)</option></select></div>
-      <div class="field lg"><label>Optional Edit / Direction Prompt</label><input id="inp-llm-inst" type="text" placeholder="e.g., add a calm 2-turn intro, soften turn 5..." /></div>
-    </div>
-    <div class="field" style="margin-bottom:6px;"><label>Raw / Source Text (auto-saved in browser localStorage)</label><textarea id="txt-raw" rows="5" placeholder="Paste raw Arabic or English script here..."></textarea></div>
-    <div class="row">
-      <button class="primary" onclick="instantRawToJsonUi()">⚡ Instant Raw→JSON (0 API)</button>
-      <button class="warning" onclick="runLlmActionUi(false)">🎭 Run LLM Action (3-Doc Linked)</button>
-      <button onclick="instantFlipSpeakersUi()">🔁 Instant Flip Single↔Dual (0 API)</button>
-      <button onclick="cleanTurnsUi()">🧹 Clean &amp; QA</button>
-    </div>
-    <div class="field" style="margin-bottom:6px;"><label>Validated Gemini 3.8 TTS JSON Turns</label><textarea id="txt-json" rows="7" placeholder='[{"speaker":"...","style":"","text":"..."}]'></textarea></div>
-    <div class="row">
-      <button class="warning" onclick="validateJsonUi()">🛡️ Validate JSON</button>
-      <button class="success" id="btn-apply-fix" style="display:none;" onclick="applyAutoFixUi()">✅ Apply Auto-Fix</button>
-      <button class="warning" id="btn-ai-fix" style="display:none;" onclick="runLlmActionUi(true)">🤖 AI Repair JSON</button>
-      <div class="field"><label>Custom Output Name (blank = auto)</label><input id="inp-out-name" type="text" placeholder="Blank = auto from JSON/Session" /></div>
-      <label class="chk"><input id="cfg-prefixTagged" type="checkbox" checked /> Start w/ Tagged_</label>
-      <button onclick="exportCleanJsonToDriveUi()">📤 Save Clean JSON to Drive</button>
-    </div>
-    <div id="json-gate-box" class="info-box warn" style="display:none;"></div>
-    <div id="plan-card" class="info-box">📝 Production Plan ready.</div>
-    <div class="sec-hdr">🎨 Google Flow Sequential Image Prompt Generator <span>-0.5 tempo math · 5 visual themes · saved to Episode folder</span></div>
-    <div class="row">
-      <div class="field lg"><label>Visual Theme</label><select id="cfg-flowTheme"></select></div>
-      <div class="field sm"><label>Aspect</label><select id="cfg-flowAspectRatio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:5</option></select></div>
-      <div class="field sm"><label>Tempo -Dec (<span id="lbl-flow-dec">0.50</span>)</label><input id="cfg-flowTempoDecrease" type="range" min="0" max="0.5" step="0.05" value="0.5" oninput="updatePlanCards()" /></div>
-      <div class="field sm"><label>Sec/Img (0=auto)</label><input id="cfg-flowSecPerImage" type="number" min="0" max="30" value="0" oninput="updatePlanCards()" /></div>
-    </div>
-    <div class="row">
-      <div class="field lg"><label>Optional Visual Motif</label><input id="inp-flow-note" type="text" placeholder="e.g., golden twilight sanctuary, gentle lantern glow..." /></div>
-      <button class="success" onclick="generateFlowPromptsUi()">🎨 Generate &amp; Save Flow Prompts</button>
-    </div>
-    <div id="flow-plan-card" class="info-box">🎨 Flow Storyboard Math ready.</div>
-    <textarea id="txt-flow-out" rows="6" style="display:none;margin-top:4px;"></textarea>
-  </div>
-
-  <!-- PIPELINE 3: 48KHZ WEBAUDIO DSP -->
-  <div id="p-branding" class="card panel">
-    <div class="panel-hdr"><span>🎚️ 3. Browser 48 kHz WebAudio Mastering — Tempo, Parallel Reverb, 10s A/B &amp; Double Bumper</span><button onclick="togglePanel('branding')">✖ Close</button></div>
-    <div class="row">
-      <div class="field lg"><label>Drive Audio Clips (Scan Hub)</label><select id="sel-drive-audio"><option value="">Click Scan Audio</option></select></div>
-      <button onclick="scanDriveAudioUi()">🔍 Scan Audio</button>
-      <button onclick="assignDriveAudio('base')">→ Base</button><button onclick="assignDriveAudio('intro')">→ Intro</button>
-      <button onclick="assignDriveAudio('b1')">→ Bump1</button><button onclick="assignDriveAudio('b2')">→ Bump2</button>
-    </div>
-    <div class="row">
-      <div class="field"><label>Base Track (Local or Drive)</label><input id="file-base" type="file" accept="audio/*,video/*" /><span id="lbl-base-src" style="font-size:11px;color:#94a3b8;">Auto: last synthesized master</span></div>
-      <div class="field"><label class="chk"><input id="cfg-enableIntroTag" type="checkbox" checked /> Intro Tag Clip</label><input id="file-intro" type="file" accept="audio/*" /><span id="lbl-intro-src" style="font-size:11px;color:#94a3b8;">None</span></div>
-      <div class="field"><label>Bumper #1 Clip</label><input id="file-b1" type="file" accept="audio/*" /><span id="lbl-b1-src" style="font-size:11px;color:#94a3b8;">None</span></div>
-      <div class="field"><label>Bumper #2 (blank=reuse #1)</label><input id="file-b2" type="file" accept="audio/*" /><span id="lbl-b2-src" style="font-size:11px;color:#94a3b8;">None</span></div>
-    </div>
-    <div class="row">
-      <div class="field"><label>Bumper Mode</label><select id="cfg-bumperPosition"><option value="dual_50_75">⭐ Double Bumper (50% &amp; 75%)</option><option value="dual_custom">Double Custom (% + %)</option><option value="50">Single Half (50%)</option><option value="75">Single 75%</option><option value="custom">Single Custom %</option><option value="none">No Bumper</option></select></div>
-      <div class="field sm"><label>Pos 1 %</label><input id="cfg-bumperCustomPct" type="number" min="10" max="85" value="50" /></div>
-      <div class="field sm"><label>Pos 2 %</label><input id="cfg-bumperCustomPct2" type="number" min="15" max="95" value="75" /></div>
-      <div class="field sm"><label>Gap ms</label><input id="cfg-brandGapMs" type="number" min="0" max="2000" step="50" value="350" /></div>
-    </div>
-    <div class="sec-hdr">🎛️ 48 kHz Mastering DSP, Parallel Dry/Wet Reverb Slider &amp; 10s A/B Audition</div>
-    <div class="row">
-      <label class="chk"><input id="cfg-enableTempo" type="checkbox" checked onchange="updateReverbCard()" /> Tempo</label>
-      <div class="field"><label>Tempo % (<span id="lbl-tempo-pct">-15%</span>)</label><input id="cfg-tempoPct" type="range" min="-50" max="50" step="1" value="-15" oninput="updateReverbCard()" /></div>
-      <label class="chk"><input id="cfg-warmthGuard" type="checkbox" checked /> Vocal Warmth (+1.5dB @125Hz)</label>
-      <div class="field"><label>Loudness Target</label><select id="cfg-loudnormPreset"><option value="podcast_16">-16 LUFS (Podcast)</option><option value="streaming_14">-14 LUFS (YouTube)</option><option value="asmr_18">-18 LUFS (Calm/ASMR)</option><option value="off">Off (Original)</option></select></div>
-    </div>
-    <div class="row">
-      <div class="field lg"><label>Parallel Reverb Mix (<span id="lbl-rev-pct">0%</span>)</label><input id="cfg-reverbMixPct" type="range" min="0" max="100" step="2" value="0" oninput="updateReverbCard()" /></div>
-      <div class="field lg"><label>Room Character</label><select id="cfg-reverbRoom" onchange="updateReverbCard()"><option value="booth">Intimate Vocal Booth</option><option value="warm_room" selected>Warm Living Room (Podcast)</option><option value="studio_hall">Meditative Studio Hall</option><option value="cathedral">Soft Sacred Cathedral</option></select></div>
-    </div>
-    <div id="rev-readout" class="info-box">🔊 Reverb OFF — 100% direct dry vocal.</div>
-    <div class="row">
-      <div class="field sm"><label>Preview @sec</label><input id="inp-ab-start" type="number" min="0" value="0" /></div>
-      <button class="primary" onclick="render10sAbPreviewUi()">🎧 Render 10s Dry vs. Wet A/B Preview</button>
-      <span id="ab-status" style="font-size:11px;color:#94a3b8;">Audition exact DSP in browser before exporting</span>
-    </div>
-    <div id="ab-box" class="row" style="display:none;">
-      <div class="field"><label>A. Dry Original (10s)</label><audio id="aud-ab-dry" controls></audio></div>
-      <div class="field"><label>B. 48kHz Mastered + Reverb (10s)</label><audio id="aud-ab-wet" controls></audio></div>
-    </div>
-    <div class="row">
-      <div class="field sm"><label>Export Format</label><select id="sel-export-fmt"><option value="mp3">MP3 (192k)</option><option value="wav48">WAV (48k Master)</option><option value="wav24">WAV (24k PCM)</option></select></div>
-      <div class="field sm"><label>Episode #</label><input id="cfg-episodeNumber" type="text" placeholder="Auto" /></div>
-      <div class="field lg"><label>Rights Tag</label><input id="cfg-rightsTag" type="text" value="Safe Space Audio Creation original" /></div>
-      <label class="chk"><input id="cfg-exportSidecarSrt" type="checkbox" checked /> Save .srt CC</label>
-      <button class="success" onclick="runStandaloneMasteringUi()">🎚️ Master, Brand &amp; Save to Drive (0 API)</button>
-    </div>
-  </div>
-
-  <!-- PIPELINE 4: MASTER TTS -->
-  <div id="p-synth" class="card panel">
-    <div class="panel-hdr"><span>🎙️ 4. Master TTS Synthesis — Serial GAS Chunks → 48kHz Browser Mastering → Drive</span><button onclick="togglePanel('synth')">✖ Close</button></div>
-    <div id="synth-summary" class="info-box">🎙️ Load or generate TTS JSON in Pipeline 2 first.</div>
-    <div class="row">
-      <button id="btn-run-tts" class="danger" onclick="runSerialTtsMasterUi()">🎙️ Synthesize Master Audio (Serial GAS + WebAudio DSP)</button>
-      <button class="warning" onclick="cancelActiveTtsUi()">⏹️ Stop Synthesis</button>
-    </div>
-  </div>
-
-  <!-- PIPELINE 5: DIAGNOSTICS -->
-  <div id="p-diag" class="card panel">
-    <div class="panel-hdr"><span>🛡️ 5. Diagnostics &amp; Backend 0-API Self-Test</span><button onclick="togglePanel('diag')">✖ Close</button></div>
-    <div class="row">
-      <button class="primary" onclick="runBackendSelfTestUi()">🧪 Run 6-Point Backend &amp; Drive Self-Test (0 API)</button>
-      <button onclick="copyDiagUi()">📋 Copy Report</button>
-    </div>
-    <textarea id="txt-diag" rows="9" placeholder="Self-test and diagnostic report..."></textarea>
-  </div>
-
-  <!-- ALWAYS-MOUNTED TELEMETRY DOCK -->
-  <div class="card">
-    <div class="stepper">
-      <span id="st-1" class="step">○ 1. Validate</span><span>→</span>
-      <span id="st-2" class="step">○ 2. LLM / Flow / TTS</span><span>→</span>
-      <span id="st-3" class="step">○ 3. 48kHz DSP &amp; 2xBump</span><span>→</span>
-      <span id="st-4" class="step">○ 4. CC &amp; Drive Save</span>
-      <span id="st-detail" style="margin-left:auto;font-size:11px;color:#94a3b8;">Idle</span>
-    </div>
-    <div class="row" style="margin-bottom:4px;">
-      <div style="flex:1 1 300px;"><div class="prog-wrap"><div id="prog-bar" class="prog-bar"></div></div></div>
-      <span id="prog-lbl" style="font-size:11.5px;color:#cbd5e1;min-width:200px;">0% · Idle</span>
-    </div>
-    <div id="chunk-chips" class="chips"></div>
-    <div id="status-banner" class="status-banner">🚀 Ready — click any pipeline above to begin.</div>
-    <div id="export-card" class="info-box ok" style="display:none;"></div>
-    <div id="player-wrap" style="display:none;margin:6px 0;">
-      <audio id="main-player" controls></audio>
-      <div class="row" style="margin-top:4px;">
-        <button class="success" onclick="downloadLastBlob('audio')">⬇️ Download Audio</button>
-        <button class="primary" onclick="downloadLastBlob('srt')">⬇️ Download .srt CC</button>
-        <button onclick="clearLiveLog()">🧹 Clear Log</button>
+  <!-- External GitHub Pages Bridge Bar (Auto-hidden when running inside GAS / Google Sites) -->
+  <div id="gas-bridge-bar" class="card-info amber" style="display:none">
+    <div class="row" style="margin-bottom:0">
+      <div class="fg w3">
+        <label>🔗 Google Apps Script Web App URL (ends with /exec — CORS-Free POST Bridge for GitHub Pages)</label>
+        <input id="gas-url" type="url" placeholder="https://script.google.com/macros/s/AKfycb.../exec" />
       </div>
+      <button class="btn primary" onclick="saveGasUrlAndBoot()">Connect & Bootstrap</button>
     </div>
-    <div id="live-log" class="log-box">[Boot] MONAD TTS Studio v4.0.1 Web App initialized.</div>
   </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="openTab('setup', this)">⚙️ 1. Setup & Drive Hub</button>
+    <button class="tab-btn" onclick="openTab('script', this)">📝 2. Cast & LLM Studio</button>
+    <button class="tab-btn" onclick="openTab('flow', this)">🎨 3. Flow Matrix v2.0</button>
+    <button class="tab-btn" onclick="openTab('tts', this)">🎙️ 4. TTS Master & BiDi SRT</button>
+    <button class="tab-btn" onclick="openTab('diag', this)">🛡️ 5. Diagnostics & Colab</button>
+  </div>
+
+  <!-- TAB 1: SETUP, KEY VAULT & DRIVE HUB -->
+  <section id="tab-setup" class="panel active">
+    <div class="sec">🔑 Zero-Secret API Key Vault (Stored ONLY in Apps Script PropertiesService)</div>
+    <div class="row">
+      <div class="fg w2"><label>Primary Gemini API Key (never returned to browser)</label><input id="in-pk" type="password" placeholder="AIza..." /></div>
+      <div class="fg w2"><label>Backup Keys (comma or space separated)</label><input id="in-bk" type="password" placeholder="Optional failover keys..." /></div>
+      <button class="btn ok" onclick="saveKeys()">💾 Save to GAS Vault</button>
+      <button class="btn err" onclick="clearKeys()">🗑️ Clear Vault</button>
+    </div>
+    <div class="row">
+      <div class="fg"><label>Key Rotation</label><select id="cfg-rot"><option value="failover">Failover (#1 → #2)</option><option value="round_robin">Round-Robin</option></select></div>
+      <div class="fg"><label>P1 LLM Model</label><select id="cfg-llm"><option value="gemini-helium">gemini-helium (Free/Paid Default)</option><option value="gemini-4-hydrogen">gemini-4-hydrogen</option><option value="gemini-3.8-flash">gemini-3.8-flash</option><option value="gemini-3.6-flash">gemini-3.6-flash</option><option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option><option value="gemini-4-neon">gemini-4-neon (Paid)</option></select></div>
+      <div class="fg sm"><label>Thinking</label><select id="cfg-think"><option value="minimal">minimal</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select></div>
+      <button class="btn primary" onclick="validateModels()">🩺 0-RPD Model Validator</button>
+      <button class="btn ok" onclick="syncSkills()">📚 Sync 3 Skill Docs</button>
+    </div>
+    <div id="validator-card" class="card-info" style="display:none"></div>
+
+    <div class="sec">☁️ Shared Google Drive Hub (Synced 1:1 with Colab v3.8.0)</div>
+    <div class="row">
+      <div class="fg"><label>Drive Hub Folder</label><input id="cfg-hub" type="text" value="MONAD_TTS_Shared_Hub" /></div>
+      <div class="fg"><label>Active Episode Folder</label><select id="sel-ep"><option value="Episode_01">Episode_01</option></select></div>
+      <div class="fg"><label>Create New Episode</label><input id="in-new-ep" type="text" placeholder="e.g. Ep08_SafeSpace" /></div>
+      <button class="btn ok" onclick="createEpisode()">➕ Create</button>
+      <button class="btn" onclick="refreshDriveHub()">🔄 Refresh</button>
+    </div>
+    <div class="row">
+      <div class="fg w3"><label>Load JSON from Drive Hub (Saved Sessions & Active Episode)</label><select id="sel-json"><option value="">Click Refresh to list Drive JSON files...</option></select></div>
+      <button class="btn primary" onclick="loadSelectedJson()">📂 Load JSON</button>
+      <button class="btn ok" onclick="saveSessionJson()">💾 Save Full Session</button>
+      <button class="btn" onclick="saveStudioConfig()">⚙️ Save studio_config.json</button>
+    </div>
+  </section>
+
+  <!-- TAB 2: CAST & 4-MODE LLM SCRIPT STUDIO -->
+  <section id="tab-script" class="panel">
+    <div class="sec">🎭 Cast, Voices & Direction</div>
+    <div class="row">
+      <div class="fg sm"><label>Dialogue Type</label><select id="cfg-dlg" onchange="syncCastUi()"><option value="dual">Dual-Speaker (2)</option><option value="single">Single-Speaker (1)</option></select></div>
+      <div class="fg"><label>Language</label><select id="cfg-lang"><option>Egyptian Arabic</option><option>Modern Standard Arabic</option><option>Arabic + English</option><option>English</option></select></div>
+      <div class="fg"><label>Mood</label><select id="cfg-mood"><option value="calm">Calm / Meditative</option><option value="warm">Warm Conversational</option><option value="narrative">Narrative / Doc</option><option value="dramatic">Dramatic</option></select></div>
+      <div class="fg"><label>Skill Mode</label><select id="cfg-skill"><option value="raw_verbatim">Mode 1: Raw Verbatim</option><option value="dialogue_camouflage">Mode 2: Dialogue Camo</option><option value="full_scenario">Mode 3: Full Scenario</option></select></div>
+    </div>
+    <div class="row">
+      <div class="fg"><label>Speaker 1 Name</label><input id="cfg-s1n" type="text" class="rtl" value="الشيخ جيمناي" /></div>
+      <div class="fg"><label>Voice 1</label><select id="cfg-s1v"></select></div>
+      <div class="fg" id="s2n-box"><label>Speaker 2 Name</label><input id="cfg-s2n" type="text" class="rtl" value="الشيخة جومانة المانجاية" /></div>
+      <div class="fg" id="s2v-box"><label>Voice 2</label><select id="cfg-s2v"></select></div>
+    </div>
+
+    <div class="sec">📝 4-Mode LLM Script Studio (Gemini Helium + 3-Doc Drive Skills)</div>
+    <div class="row">
+      <div class="fg w2"><label>LLM Action</label><select id="cfg-op"><option value="raw_to_json">1. Raw Text → Exact TTS JSON</option><option value="edit_json">2. Edit / Modify Existing JSON</option><option value="tag_only">3. Auto-Tag Only (Strict Verbatim)</option><option value="convert_speakers">4. Convert Single ↔ Dual (LLM)</option></select></div>
+      <div class="fg w3"><label>Optional Instruction / Direction</label><input id="in-inst" type="text" placeholder="e.g. Add empathetic pauses or soften tone..." /></div>
+      <div class="chk-row"><label><input id="chk-skills" type="checkbox" checked /> Link 3 Skill Docs</label></div>
+    </div>
+    <div class="fg"><label>Raw / Source Text (Arabic or English)</label><textarea id="txt-raw" class="rtl" placeholder="الصق النص الخام هنا..."></textarea></div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn primary" onclick="instantRawToJson()">⚡ Instant Raw→JSON (0 API)</button>
+      <button class="btn warn" onclick="runLlmScript()">🎭 Run LLM Action</button>
+      <button class="btn" onclick="instantFlipSpeakers()">🔁 Instant Flip Single↔Dual (0 API)</button>
+      <button class="btn ok" onclick="validateAndFixJson()">🛡️ Validate / Auto-Fix JSON</button>
+      <button class="btn" onclick="downloadTurnsJson()">⬇️ Download .json</button>
+    </div>
+    <div class="fg"><label>Validated Gemini 3.8 TTS Turns JSON</label><textarea id="txt-json" class="rtl" oninput="refreshAllPlans()" placeholder='[{"speaker":"الشيخ جيمناي","style":"","text":"..."}]'></textarea></div>
+    <div id="script-plan-card" class="card-info"></div>
+  </section>
+
+  <!-- TAB 3: GOOGLE FLOW STORYBOARD MATRIX v2.0 -->
+  <section id="tab-flow" class="panel">
+    <div class="sec">🎨 Google Flow Matrix v2.0 (Nano Banana 3 · ≤10 Imgs/34s · Bottom-Left Slate · N×M Alignment)</div>
+    <div class="row">
+      <div class="fg w2"><label>Visual Theme</label><select id="fl-theme" onchange="refreshAllPlans()"><option value="sacred_safe_space">Sacred Emotional Safe Space (Sanctuary)</option><option value="comic_book">Comic Book (Graphic Novel Ink)</option><option value="cartoon">Cartoon (Warm 2D/3D Animation)</option><option value="storyboard">Storyboard (Cinema Pre-Vis)</option><option value="dramatic_narrator">Dramatic Narrator (35mm Still)</option></select></div>
+      <div class="fg sm"><label>Aspect</label><select id="fl-ar" onchange="refreshAllPlans()"><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="1:1">1:1</option><option value="4:5">4:5</option></select></div>
+      <div class="fg w2"><label>Pacing Rule (Strict ≥3.4s Floor)</label><select id="fl-pace" onchange="refreshAllPlans()"><option value="adaptive_10_34">⭐ Adaptive (≤10 imgs/34s · 3.4–9s)</option><option value="max_10_34">⚡ Max Comics (10 imgs/34s · 3.4s)</option><option value="balanced_6s">⚖️ Balanced (~6.0s/img)</option><option value="calm_8s">🧘 Calm (~8.0s/img)</option><option value="meditative_12s">🌙 Meditative (~12.0s/img)</option><option value="custom">🎛️ Custom Sec/Img</option></select></div>
+    </div>
+    <div class="row">
+      <div class="fg w2"><label>Bottom-Left Slate Micro-Badge</label><select id="fl-slate" onchange="refreshAllPlans()"><option value="code_only">🏷️ S001..SNNN (99%+ Accuracy)</option><option value="code_time">🕒 S001 04:12 (Code + Time)</option><option value="off">🚫 Off (N×M Embeddings + Slugs Only)</option></select></div>
+      <div class="fg sm"><label>Safe Bottom %</label><input id="fl-safe" type="number" min="5" max="15" value="8" onchange="refreshAllPlans()" /></div>
+      <div class="fg sm"><label>Wave Size</label><input id="fl-wave" type="number" min="15" max="60" value="40" onchange="refreshAllPlans()" /></div>
+      <div class="fg sm"><label>Tempo -Dec</label><input id="fl-dec" type="number" step="0.05" min="0" max="0.5" value="0.15" onchange="refreshAllPlans()" /></div>
+      <div class="fg sm"><label>Custom s/img</label><input id="fl-spi" type="number" step="0.2" min="3.4" max="30" value="6.0" onchange="refreshAllPlans()" /></div>
+      <div class="fg sm"><label>Exact Dur(s)</label><input id="fl-dur" type="number" step="1" min="0" value="0" placeholder="0=auto" onchange="refreshAllPlans()" /></div>
+    </div>
+    <div class="row">
+      <div class="fg w3"><label>Optional Visual Motif / Character Wardrobe Note</label><input id="fl-note" type="text" placeholder="e.g. Warm golden lantern, recurring wooden compass..." /></div>
+      <button id="btn-run-flow" class="btn ok" onclick="runFlowMatrixWaves()">🎨 Generate Flow Matrix v2.0 (Waves)</button>
+      <button class="btn warn" onclick="cancelActiveLoop()">⏹️ Stop</button>
+    </div>
+    <div id="flow-plan-card" class="card-info blue"></div>
+    <div class="row" id="flow-dl-row" style="display:none">
+      <button class="btn ok" onclick="saveFlowPackDrive()">☁️ Save JSON+TXT+CSV to Drive</button>
+      <button class="btn primary" onclick="downloadFlowFile('json')">⬇️ Flow_Prompts.json</button>
+      <button class="btn" onclick="downloadFlowFile('txt')">⬇️ Flow_Prompts.txt</button>
+      <button class="btn" onclick="downloadFlowFile('csv')">⬇️ Flow_Prompts.csv</button>
+    </div>
+    <textarea id="txt-flow-preview" style="display:none;min-height:170px" readonly></textarea>
+  </section>
+
+  <!-- TAB 4: TTS MASTER SYNTHESIZER (ZERO-TIMEOUT BROWSER CHUNK LOOP + PURE-JS WAV STITCHER) -->
+  <section id="tab-tts" class="panel">
+    <div class="sec">🎙️ Gemini 3.8 TTS Chunk Master (Zero-Timeout Browser Loop + Pure-JS WAV Stitcher + BiDi SRT)</div>
+    <div class="row">
+      <div class="fg"><label>TTS Model</label><select id="tts-model"><option value="gemini-3.8-flash-tts">gemini-3.8-flash-tts</option><option value="gemini-3.8-flash-lite-tts">gemini-3.8-flash-lite-tts</option></select></div>
+      <div class="fg"><label>Batch Packing</label><select id="tts-batch" onchange="refreshAllPlans()"><option value="quota_saver">Quota Saver (~9m / 48sw)</option><option value="balanced">Balanced (~6m / 32sw)</option><option value="dual_safe">Dual Safe (~3m / 16sw)</option><option value="dual_critical_40s">Dual Critical (~40s / 6sw)</option></select></div>
+      <div class="fg sm"><label>TextNorm</label><select id="tts-tn"><option value="omit">omit</option><option value="disabled">disabled (Arabic)</option><option value="enabled">enabled</option></select></div>
+      <div class="fg sm"><label>Gap (ms)</label><input id="tts-gap" type="number" min="0" max="2000" step="50" value="450" /></div>
+      <div class="fg"><label>Output Base Name</label><input id="tts-out-name" type="text" placeholder="Auto from Episode" /></div>
+    </div>
+    <div class="chk-row">
+      <label><input id="tts-bidi" type="checkbox" checked /> BiDi RTL Arabic SRT (\u202b...\u202c)</label>
+      <label><input id="tts-shift" type="checkbox" checked /> Auto-Shift Flash → Lite</label>
+      <label><input id="tts-tag" type="checkbox" checked /> Prefix Tagged_</label>
+    </div>
+    <div class="row">
+      <button id="btn-run-tts" class="btn err" onclick="runTtsMasterLoop()">🎙️ Synthesize Master WAV + BiDi SRT</button>
+      <button class="btn warn" onclick="cancelActiveLoop()">⏹️ Stop</button>
+      <button id="btn-dl-wav" class="btn ok" style="display:none" onclick="downloadStitchedWav()">⬇️ Download Master .wav</button>
+      <button id="btn-dl-srt" class="btn primary" style="display:none" onclick="downloadGeneratedSrt()">⬇️ Download BiDi .srt</button>
+      <button id="btn-save-wav" class="btn" style="display:none" onclick="saveWavAndSrtToDrive()">☁️ Save WAV+SRT to Drive</button>
+    </div>
+    <div id="tts-audio-box" class="card-info green" style="display:none"></div>
+  </section>
+
+  <!-- TAB 5: DIAGNOSTICS & COLAB 48KHZ HANDOFF -->
+  <section id="tab-diag" class="panel">
+    <div class="sec">🛡️ Web App Diagnostics & Seamless Colab 48 kHz Mastering Handoff</div>
+    <div class="card-info">
+      <b>Shared Drive Contract (<code>Schema v2.0</code>):</b> Any <code>turns.json</code>, <code>*_Flow_Prompts.json</code>, BiDi <code>.srt</code>, or <code>.wav</code> saved here lands directly inside <code>MyDrive/MONAD_TTS_Shared_Hub/Episodes/&lt;Episode&gt;/</code> — ready to open immediately in <b>Colab v3.8.0</b> for 48 kHz Rubberband Tempo/Pitch, Parallel Reverb, Double Bumper (50%&amp;75%), 2-Pass Loudnorm, or <code>gemini-transcribe-1</code> Word-Sync!
+    </div>
+    <div class="row">
+      <button class="btn primary" onclick="runLocalSelfCheck()">🧪 Run 0-API Web Self-Check</button>
+      <button class="btn" onclick="clearLog()">🧹 Clear Log</button>
+    </div>
+    <div id="diag-card" class="card-info" style="display:none"></div>
+  </section>
+
+  <!-- SHARED TELEMETRY DOCK -->
+  <div class="prog-wrap"><div id="prog-fill" class="prog-fill"></div></div>
+  <div id="status-bar" class="status-bar">🚀 MONAD TTS Studio Web v3.8.0 ready.</div>
+  <div id="chips-box" class="chips"></div>
+  <div id="log-box" class="log-box">Live Execution Log ready (v3.8.0 · Schema v2.0).</div>
 </div>
 
 <script>
-const IS_NATIVE_GAS = (typeof google !== 'undefined' && google.script && google.script.run);
-const VOICE_CATALOG = [
-  ['Charon','male — deep, resonant narrator'],['Orus','male — firm, composed'],['Puck','male — warm conversational'],
-  ['Fenrir','male — dramatic theatrical'],['Enceladus','male — breathy, intimate'],['Alnilam','male — authoritative doc'],
-  ['Algenib','male — gravelly storyteller'],['Achird','male — friendly companion'],['Iapetus','male — crisp articulate'],
-  ['Umbriel','male — relaxed unhurried'],['Algieba','male — smooth late-night'],['Rasalgethi','male — objective'],
-  ['Schedar','male — steady balanced'],['Zubenelgenubi','male — casual dialogue'],['Sadachbia','male — lively'],
-  ['Sadaltager','male — scholarly'],['Sulafat','female — warm, empathetic'],['Kore','female — grounded, safe ASMR'],
-  ['Vindemiatrix','female — gentle, serene'],['Aoede','female — poetic, contemplative'],['Gacrux','female — mature authoritative'],
-  ['Zephyr','female — bright clear'],['Leda','female — broadcast interviewer'],['Achernar','female — soft, tender'],
-  ['Callirrhoe','female — natural friend'],['Autonoe','female — inspiring'],['Despina','female — literary audiobook'],
-  ['Erinome','female — precise analyst'],['Laomedeia','female — lively co-host'],['Pulcherrima','female — confident']
+const VOICES = [
+  "Charon","Orus","Puck","Fenrir","Enceladus","Alnilam","Algenib","Achird","Iapetus","Umbriel",
+  "Algieba","Rasalgethi","Schedar","Zubenelgenubi","Sadachbia","Sadaltager","Sulafat","Kore",
+  "Vindemiatrix","Aoede","Gacrux","Zephyr","Leda","Achernar","Callirrhoe","Autonoe","Despina",
+  "Erinome","Laomedeia","Pulcherrima"
 ];
-const BATCH_PROFILES = { gas_safe:[1100,2400,12], dual_critical_40s:[300,1000,6], dual_safe:[1200,3600,16], balanced:[2400,6000,24] };
-const REVERB_ROOMS = {
-  booth:{hp:260,lp:5200,rt60:0.35,maxWet:0.48,label:'Intimate Booth'}, warm_room:{hp:240,lp:4600,rt60:0.65,maxWet:0.56,label:'Warm Room'},
-  studio_hall:{hp:250,lp:4200,rt60:1.15,maxWet:0.62,label:'Studio Hall'}, cathedral:{hp:280,lp:3800,rt60:1.85,maxWet:0.66,label:'Sacred Cathedral'}
+const FLOW_PACING = {
+  adaptive_10_34: { mode: "adaptive", minS: 3.4, maxS: 9.0, targetS: 5.4 },
+  max_10_34:      { mode: "fixed",    minS: 3.4, maxS: 3.6, targetS: 3.4 },
+  balanced_6s:    { mode: "fixed",    minS: 3.4, maxS: 7.0, targetS: 6.0 },
+  calm_8s:        { mode: "fixed",    minS: 3.4, maxS: 9.5, targetS: 8.0 },
+  meditative_12s: { mode: "fixed",    minS: 3.4, maxS: 14.0, targetS: 12.0 },
+  custom:         { mode: "custom",   minS: 3.4, maxS: 30.0, targetS: 6.0 }
 };
-const FLOW_THEMES = {
-  cartoon:{label:'Cartoon (Warm 2D/3D Animation)',sec:7.5,dir:'Warm expressive hand-crafted 2D/3D animated film style, soft painterly textures, warm palette, zero text.'},
-  comic_book:{label:'Comic Book (Graphic Novel Ink)',sec:7.0,dir:'High-craft modern graphic novel illustration, crisp hand-inked linework, chiaroscuro shadows, zero text.'},
-  storyboard:{label:'Storyboard (Cinema Concept Art)',sec:8.0,dir:'Cinema director storyboard concept frame, charcoal & gouache wash, clear lens framing, zero labels.'},
-  dramatic_narrator:{label:'Dramatic Narrator (35mm Still)',sec:10.0,dir:'Ultra-cinematic 35mm film still, Rembrandt lighting, volumetric dust rays, amber-and-teal grade, zero text.'},
-  sacred_safe_space:{label:'Sacred Emotional Safe Space (Spiritual Sanctuary)',sec:12.0,dir:'Sacred emotional safe space energy healing sanctuary, luminous golden-amber & twilight-indigo light, serene horizon, zero text.'}
+const BATCH_PROFILES = {
+  dual_critical_40s: { maxIn: 300, maxOut: 1000, maxSwaps: 6 },
+  dual_safe:         { maxIn: 1200, maxOut: 4500, maxSwaps: 16 },
+  balanced:          { maxIn: 2800, maxOut: 9500, maxSwaps: 32 },
+  quota_saver:       { maxIn: 5800, maxOut: 14000, maxSwaps: 48 }
 };
 
-const STATE = {
-  gasUrl: localStorage.getItem('MONAD_GAS_URL') || '', gasToken: sessionStorage.getItem('MONAD_GAS_TOKEN') || '',
-  loadedJsonStem: '', pendingFixJson: '', apiCounts: { llm:0, tts:0 }, ttsCancel: false,
-  driveAudioSlots: { base:null, intro:null, b1:null, b2:null },
-  lastMasterWavU8: null, lastExportBlob: null, lastExportName: '', lastSrtText: '', activeObjUrls: {}
-};
+const IS_GAS_NATIVE = (typeof google !== "undefined" && google.script && google.script.run);
+let CANCEL_FLAG = false;
+let LAST_FLOW_BUNDLE = null;
+let LAST_WAV_BLOB = null;
+let LAST_WAV_B64 = "";
+let LAST_SRT_TEXT = "";
+let LAST_OUT_BASE = "Tagged_Episode";
 
 const $ = id => document.getElementById(id);
-const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmtDur = s => { const t=Math.max(0,Math.round(s||0)),h=Math.floor(t/3600),m=Math.floor((t%3600)/60),r=t%60; return h?`${h}:${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`:`${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`; };
-const fmtSrt = s => { const ms=Math.max(0,Math.round((s||0)*1000)),h=Math.floor(ms/3600000),m=Math.floor((ms%3600000)/60000),sc=Math.floor((ms%60000)/1000),r=ms%1000; return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(sc).padStart(2,'0')},${String(r).padStart(3,'0')}`; };
-const fmtTsTag = s => { const t=Math.max(0,Math.round(s||0)),h=Math.floor(t/3600),m=Math.floor((t%3600)/60),r=t%60; return h?`${String(h).padStart(2,'0')}h${String(m).padStart(2,'0')}m${String(r).padStart(2,'0')}s`:`${String(m).padStart(2,'0')}m${String(r).padStart(2,'0')}s`; };
 
-function logLine(msg, reset) { const el=$('live-log'), ln=`[${new Date().toTimeString().slice(0,8)}] ${msg}`; el.textContent = reset ? ln : (ln + '\n' + el.textContent).slice(0, 18000); }
-function clearLiveLog() { $('live-log').textContent = '[Cleared] MONAD TTS Studio v4.0.1 ready.'; }
-function setStatus(msg, color) { const b=$('status-banner'); b.textContent=msg; b.style.color=color||'#38bdf8'; b.style.borderLeftColor=color||'#38bdf8'; }
-function setProgress(pct, label, kind) { const p=Math.max(0,Math.min(100,Math.round(pct||0))), bar=$('prog-bar'); bar.style.width=p+'%'; bar.className='prog-bar'+(kind?(' '+kind):''); $('prog-lbl').textContent=`${p}% · ${label||''}`; }
-function setStepper(stage, mode, detail) { for(let i=1;i<=4;i++){const el=$('st-'+i); el.className='step'; if(stage>0&&mode==='done')el.classList.add('done'); else if(i<stage)el.classList.add('done'); else if(i===stage)el.classList.add(mode==='err'?'err':'active');} $('st-detail').textContent=detail||'Idle'; }
-function renderChips(chips) { $('chunk-chips').innerHTML=(chips||[]).map(c=>`<span class="chip ${c.cls||''}">${esc(c.txt)}</span>`).join(''); }
-function updateQuotaPill() { $('pill-quota').textContent=`📊 LLM: ${STATE.apiCounts.llm} · TTS: ${STATE.apiCounts.tts}`; }
-function setAudioPlayerSrc(elId, blob) { if(STATE.activeObjUrls[elId]){try{URL.revokeObjectURL(STATE.activeObjUrls[elId]);}catch(e){}} const u=URL.createObjectURL(blob); STATE.activeObjUrls[elId]=u; $(elId).src=u; }
+function logLine(msg) {
+  const ts = new Date().toTimeString().slice(0, 8);
+  const el = $("log-box");
+  el.textContent = `[${ts}] ${msg}\n` + el.textContent.slice(0, 12000);
+}
+function clearLog() { $("log-box").textContent = "Log cleared."; }
+function setStatus(msg, color) {
+  const el = $("status-bar");
+  el.textContent = msg;
+  el.style.borderLeftColor = color || "#38bdf8";
+  el.style.color = color || "#38bdf8";
+}
+function setProgress(pct) { $("prog-fill").style.width = Math.max(0, Math.min(100, Math.round(pct))) + "%"; }
+function setChips(items) {
+  $("chips-box").innerHTML = (items || []).map(c => `<span class="chip ${c.state || ''}">${c.icon || '⏳'} #${c.idx} ${c.meta || ''}</span>`).join("");
+}
+function openTab(name, btn) {
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+  $("tab-" + name).classList.add("active");
+  if (btn) btn.classList.add("active");
+  refreshAllPlans();
+}
+function cancelActiveLoop() { CANCEL_FLAG = true; setStatus("⏹️ Stop requested — finishing current request...", "#f59e0b"); }
 
-async function apiCall(action, payload) {
-  if (IS_NATIVE_GAS) {
-    return new Promise((res, rej) => {
-      google.script.run.withSuccessHandler(r => (r && r.ok === false) ? rej(new Error(r.error || 'Server error')) : res(r))
-        .withFailureHandler(e => rej(new Error(e && e.message ? e.message : String(e))))
-        .gasInvoke(action, payload || {}, STATE.gasToken || '');
+// ---- Dual-Mode Transport (GAS google.script.run OR CORS-Free GitHub Pages text/plain POST) ----
+function callBackend(action, payload) {
+  if (IS_GAS_NATIVE) {
+    return new Promise((resolve, reject) => {
+      google.script.run
+        .withSuccessHandler(res => (res && res.ok === false) ? reject(new Error(res.error || "Backend error")) : resolve(res))
+        .withFailureHandler(err => reject(new Error((err && err.message) || String(err))))
+        .apiCall(action, payload || {});
     });
   }
-  const url = ($('inp-gas-url').value || STATE.gasUrl || '').trim();
-  if (!url) throw new Error('Enter your Apps Script Web App /exec URL first and click Connect.');
-  const resp = await fetch(url, { method:'POST', redirect:'follow', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({action, token:STATE.gasToken||'', payload:payload||{}}) });
-  const data = await resp.json();
-  if (!data || data.ok === false) throw new Error((data && data.error) || ('HTTP ' + resp.status));
-  return data;
-}
-
-function togglePanel(key) {
-  const el=$('p-'+key), tab=$('tab-'+key), open=!el.classList.contains('open');
-  el.classList.toggle('open', open); tab.classList.toggle('active-tab', open);
-  if (open && (key==='script'||key==='synth')) updatePlanCards();
-  if (open && key==='branding') updateReverbCard();
-}
-function collapseAllPanels() { ['setup','cast','script','branding','synth','diag'].forEach(k=>{$('p-'+k).classList.remove('open');$('tab-'+k).classList.remove('active-tab');}); }
-function toggleRemoteBar() { const c=$('remote-conn-card'); c.style.display=(c.style.display==='none')?'block':'none'; }
-function syncCastVisibility() { $('row-s2').style.display=($('cfg-dialogueType').value==='dual')?'flex':'none'; updatePlanCards(); }
-
-function readConfigFromUi() {
-  const cfg={};
-  ['driveFolder','skillsFolder','sessionName','saveTarget','selectedEpisodeFolder','scriptModel','thinkingLevel','skillMode','ttsModel','textNormalization','batchPacking','keyRotationMode','dialogueType','lang','mood','s1Name','s1Voice','s2Name','s2Voice','bumperPosition','loudnormPreset','reverbRoom','episodeNumber','rightsTag','flowTheme','flowAspectRatio'].forEach(k=>{const el=$('cfg-'+k);if(el)cfg[k]=el.value;});
-  ['driveCacheMaxMb','cacheTtlHours','bumperCustomPct','bumperCustomPct2','brandGapMs','tempoPct','reverbMixPct','flowTempoDecrease','flowSecPerImage'].forEach(k=>{const el=$('cfg-'+k);if(el)cfg[k]=Number(el.value);});
-  ['useDriveSkillsInLlm','resumeChunkCache','autoPurgeCache','autoShiftModels','includePaidModels','autoShiftTts','prefixTagged','enableIntroTag','enableTempo','warmthGuard','exportSidecarSrt'].forEach(k=>{const el=$('cfg-'+k);if(el)cfg[k]=Boolean(el.checked);});
-  return cfg;
-}
-function applyConfigToUi(cfg) {
-  Object.keys(cfg||{}).forEach(k=>{const el=$('cfg-'+k);if(!el)return; if(el.type==='checkbox')el.checked=Boolean(cfg[k]); else if(cfg[k]!=null)el.value=String(cfg[k]);});
-  syncCastVisibility(); updateReverbCard(); updatePlanCards();
-}
-
-async function connectAndBootstrap() {
-  if (!IS_NATIVE_GAS) {
-    STATE.gasUrl=($('inp-gas-url').value||'').trim(); STATE.gasToken=($('inp-gas-token').value||'').trim();
-    localStorage.setItem('MONAD_GAS_URL', STATE.gasUrl); sessionStorage.setItem('MONAD_GAS_TOKEN', STATE.gasToken);
-  }
-  setStatus('🔌 Connecting to Google Apps Script backend...', '#38bdf8');
-  try {
-    const res = await apiCall('bootstrap', {});
-    $('cfg-scriptModel').innerHTML = Object.keys(res.models||{}).map(m=>`<option value="${esc(m)}">${esc(m)} [${res.models[m].tier}]</option>`).join('');
-    $('cfg-selectedEpisodeFolder').innerHTML = '<option value="">(Auto / Session Name)</option>' + (res.episodes||[]).map(e=>`<option value="${esc(e)}">${esc(e)}</option>`).join('');
-    applyConfigToUi(res.config||{});
-    $('key-pool-badge').textContent = `🔑 Key Pool (${res.keyPool.count}): ${res.keyPool.summary}` + (res.passcodeProtected ? ' · 🔐 Passcode Active' : '');
-    const hub = res.hub;
-    $('pill-drive').textContent = hub ? (`☁️ ${hub.isShortcut?'Shortcut':'Hub'}: ${hub.name}`) : '☁️ Drive: New';
-    $('pill-drive').className = 'pill ' + (hub ? 'ok' : 'warn');
-    renderSkillsBadge(res.skills);
-    if (!IS_NATIVE_GAS) $('remote-conn-card').style.display='none';
-    setStatus(`✅ Connected to MONAD TTS Studio ${res.version} (${res.buildTs})`, '#22c55e');
-    logLine(`Connected (${IS_NATIVE_GAS?'Native GAS':'Remote POST'}) — Hub=${hub?hub.name:'auto'}, Keys=${res.keyPool.count}`);
-  } catch (e) { setStatus('❌ Connect failed: ' + e.message, '#ef4444'); logLine('ERROR bootstrap: ' + e.message); }
-}
-function renderSkillsBadge(sk) {
-  if (sk && sk.loaded) {
-    $('pill-skills').textContent=`📚 Skills ${sk.docCount}/3 (${sk.version})`; $('pill-skills').className='pill ok';
-    $('skills-badge').className='info-box ok';
-    $('skills-badge').textContent=`📚 ${sk.docCount}/3 Live Skill Docs (${sk.version}, ${sk.totalChars} chars) — `+Object.values(sk.docs||{}).map(d=>`${d.title} (${d.chars}c)`).join(', ');
-  } else {
-    $('pill-skills').textContent='📚 Skills 0/3'; $('pill-skills').className='pill';
-    $('skills-badge').className='info-box'; $('skills-badge').textContent='📚 Click Sync 3 Skill Docs to load live rules from Drive.';
-  }
-}
-
-async function saveKeysUi() { try { const r=await apiCall('saveKeys',{primaryKey:$('inp-key1').value,backupKeys:$('inp-key-bk').value}); $('inp-key1').value=''; $('inp-key-bk').value=''; $('key-pool-badge').textContent=`🔑 Saved ${r.count} key(s): ${r.masked.join(' | ')}`; setStatus(`🔑 Saved ${r.count} key(s) securely.`,'#22c55e'); } catch(e){setStatus('❌ '+e.message,'#ef4444');} }
-async function clearKeysUi() { try { await apiCall('clearKeys',{}); $('key-pool-badge').textContent='🔑 All keys cleared.'; setStatus('🗑️ API keys cleared.','#38bdf8'); } catch(e){setStatus('❌ '+e.message,'#ef4444');} }
-async function resetCooldownsUi() { try { await apiCall('resetCooldowns',{}); setStatus('🔓 Reset API key cooldowns.','#22c55e'); } catch(e){setStatus('❌ '+e.message,'#ef4444');} }
-async function savePasscodeUi() { try { const p=$('inp-new-pass').value.trim(), r=await apiCall('setPasscode',{passcode:p}); STATE.gasToken=p; sessionStorage.setItem('MONAD_GAS_TOKEN',p); $('inp-new-pass').value=''; setStatus(r.protected?'🔐 APP_SECRET passcode enabled.':'🔓 Passcode disabled.','#22c55e'); } catch(e){setStatus('❌ '+e.message,'#ef4444');} }
-async function saveConfigUi() { try { await apiCall('saveConfig',readConfigFromUi()); setStatus('💾 Saved Studio preferences.','#22c55e'); } catch(e){setStatus('❌ '+e.message,'#ef4444');} }
-async function syncSkillsUi() { setStatus('📚 Syncing 3 live Skill Docs...','#38bdf8'); try { const r=await apiCall('syncSkills',{skillsFolder:$('cfg-skillsFolder').value}); renderSkillsBadge(r.skills); setStatus(`📚 Synced ${r.skills.docCount}/3 Skill Docs (${r.skills.version}).`,r.skills.loaded?'#22c55e':'#f59e0b'); } catch(e){setStatus('❌ '+e.message,'#ef4444');} }
-async function inspectSkillsUi() { const el=$('skills-preview'); if(el.style.display==='none'){const r=await apiCall('getSkillPack',{}); el.value=r.text||'(Not synced yet.)'; el.style.display='block';} else el.style.display='none'; }
-async function createEpisodeUi() { const nm=$('inp-new-ep').value.trim(); if(!nm)return setStatus('Enter episode name first.','#f59e0b'); try { const r=await apiCall('createEpisode',{name:nm}); $('inp-new-ep').value=''; const sel=$('cfg-selectedEpisodeFolder'); sel.insertAdjacentHTML('beforeend',`<option value="${esc(r.folder.name)}">${esc(r.folder.name)}</option>`); sel.value=r.folder.name; setStatus('➕ Created Episode: '+r.folder.name,'#22c55e'); } catch(e){setStatus('❌ '+e.message,'#ef4444');} }
-async function scanDriveJsonUi() { try { const r=await apiCall('listDriveFiles',{scope:$('sel-json-scope').value,kind:'json'}); $('sel-drive-json').innerHTML=(r.files&&r.files.length)?r.files.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}${f.isShortcut?' [Shortcut]':''}</option>`).join(''):'<option value="">No JSON files found</option>'; setStatus(`🔍 Found ${(r.files||[]).length} JSON file(s).`,'#38bdf8'); } catch(e){setStatus('❌ '+e.message,'#ef4444');} }
-async function loadDriveJsonUi() {
-  const fid=$('sel-drive-json').value; if(!fid) return setStatus('Select a Drive JSON file first.','#f59e0b');
-  try {
-    const fn=$('sel-drive-json').selectedOptions[0].textContent.replace(/ \[Shortcut\]$/,''), r=await apiCall('readDriveText',{fileId:fid});
-    STATE.loadedJsonStem=fn.replace(/\.json$/i,'').replace(/^(?:Tagged[_\s-]+)+/i,'');
-    let parsed=null; try{parsed=JSON.parse(r.text);}catch(e){}
-    if(parsed&&!Array.isArray(parsed)&&parsed.structuredScript){$('txt-raw').value=parsed.rawInput||''; $('txt-json').value=typeof parsed.structuredScript==='string'?parsed.structuredScript:JSON.stringify(parsed.structuredScript,null,2);}
-    else $('txt-json').value=Array.isArray(parsed)?JSON.stringify(parsed,null,2):(parsed&&parsed.turns?JSON.stringify(parsed.turns,null,2):r.text);
-    localStorage.setItem('MONAD_DRAFT_JSON',$('txt-json').value); updatePlanCards(); setStatus(`📂 Loaded ${fn} → "${resolveSmartBaseName()}"`,'#22c55e');
-  } catch(e){setStatus('❌ '+e.message,'#ef4444');}
-}
-async function saveSessionToDriveUi() { try { const r=await apiCall('saveJsonToDrive',{scope:'sessions',fileName:resolveSmartBaseName(false)+'_session.json',content:JSON.stringify({sessionName:$('cfg-sessionName').value,rawInput:$('txt-raw').value,structuredScript:$('txt-json').value,savedAt:new Date().toISOString()},null,2)}); setStatus('💾 Saved Session: '+r.file.name,'#22c55e'); } catch(e){setStatus('❌ '+e.message,'#ef4444');} }
-async function runValidatorUi() { setStatus('🩺 Running 0-Quota Validator...','#38bdf8'); try { const r=await apiCall('validate',{includePaid:$('cfg-includePaidModels').checked}), el=$('validator-out'); el.style.display='block'; el.className='info-box '+(r.driveOk&&r.keysValid>0?'ok':'warn'); el.innerHTML=`Drive: <b>${r.driveOk?'✅':'❌'} ${esc(r.driveNote)}</b> | Valid Keys: <b>${r.keysValid}/${r.keysTotal}</b><br>`+Object.entries(r.models||{}).map(([m,st])=>`<code>${esc(m)}</code>: ${esc(st)}`).join(' · '); setStatus(`🩺 Validator: ${r.keysValid}/${r.keysTotal} valid key(s).`,r.keysValid?'#22c55e':'#ef4444'); } catch(e){setStatus('❌ '+e.message,'#ef4444');} }
-async function sweepCacheUi() { try { const r=await apiCall('sweepCache',{}); setStatus(`🧽 LRU Sweep: -${r.removed} (${r.freedMb} MB freed, ${r.remainingFiles} kept / ${r.remainingMb} MB).`,'#22c55e'); } catch(e){setStatus('❌ '+e.message,'#ef4444');} }
-async function purgeCacheUi() { try { const r=await apiCall('purgeCache',{}); setStatus(`🧹 Purged ${r.removed} Drive cache chunk(s) (${r.freedMb} MB freed).`,'#22c55e'); } catch(e){setStatus('❌ '+e.message,'#ef4444');} }
-
-function resolveSmartBaseName(forcePrefix) {
-  const custom=($('inp-out-name').value||'').trim(), sess=($('cfg-sessionName').value||'').trim();
-  const raw=custom||STATE.loadedJsonStem||(sess&&sess!=='New_Session'?sess:'Episode');
-  const clean=raw.replace(/\.(?:mp3|wav|m4a|json)$/i,'').replace(/^(?:Tagged[_\s-]+)+/i,'').replace(/[^\w\u0621-\u064a-]+/g,'_').replace(/^_+|_+$/g,'')||'Episode';
-  return ((forcePrefix!==undefined)?forcePrefix:$('cfg-prefixTagged').checked)?('Tagged_'+clean):clean;
-}
-function parseTurnsFromText(raw) {
-  const s=String(raw||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
-  if(!s) return [];
-  const obj=JSON.parse(s);
-  return Array.isArray(obj)?obj:(Array.isArray(obj.turns)?obj.turns:(Array.isArray(obj.script)?obj.script:(obj&&obj.text?[obj]:[])));
-}
-function estimateTurnsStats(turns) {
-  let words=0,estIn=0,swaps=0,prevSpk='',sample='';
-  (turns||[]).forEach(t=>{const txt=String((t&&t.text)||'').replace(/<[^<>]{1,28}>/g,' ').trim(), ws=txt?txt.split(/\s+/).length:0; words+=ws; sample+=' '+txt; estIn+=Math.round(ws*2.2)+14; const sp=String((t&&t.speaker)||'').trim().toLowerCase(); if(sp&&prevSpk&&sp!==prevSpk)swaps++; if(sp)prevSpk=sp;});
-  const wpm=/[\u0621-\u064a]{2,}/.test(sample)?($('cfg-mood').value==='calm'?120:145):150, estSec=words?(words/wpm)*60:0;
-  return {words,estIn,swaps,estSec,estAudioTok:Math.round(estSec*25)};
-}
-function splitTurnsIntoBatches(turns) {
-  const isDual=($('cfg-dialogueType').value==='dual'), [maxIn,maxOut,maxSw]=BATCH_PROFILES[$('cfg-batchPacking').value]||BATCH_PROFILES.gas_safe;
-  const batches=[]; let cur=[],cIn=0,cOut=0,cSw=0,lastSpk='';
-  (turns||[]).forEach(t=>{
-    const st=estimateTurnsStats([t]), sp=String(t.speaker||'').trim().toLowerCase(), sw=(isDual&&cur.length&&lastSpk&&sp&&sp!==lastSpk)?1:0;
-    if(cur.length&&(cIn+st.estIn>maxIn||cOut+st.estAudioTok>maxOut||(isDual&&cSw+sw>maxSw))){batches.push(cur);cur=[t];cIn=st.estIn;cOut=st.estAudioTok;cSw=0;lastSpk=sp;}
-    else{cur.push(t);cIn+=st.estIn;cOut+=st.estAudioTok;cSw+=sw;if(sp)lastSpk=sp;}
+  const url = ($("gas-url").value || localStorage.getItem("MONAD_GAS_EXEC_URL") || "").trim();
+  if (!url) return Promise.reject(new Error("Paste your Google Apps Script /exec URL in the top bar first."));
+  return fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ action: action, payload: payload || {} }),
+    redirect: "follow"
+  }).then(r => r.json()).then(res => {
+    if (!res || res.ok === false) throw new Error((res && res.error) || "GAS POST failed");
+    return res;
   });
-  if(cur.length) batches.push(cur);
+}
+
+function saveGasUrlAndBoot() {
+  const u = $("gas-url").value.trim();
+  if (u) localStorage.setItem("MONAD_GAS_EXEC_URL", u);
+  bootstrapStudio();
+}
+
+function populateVoices() {
+  const opts = VOICES.map(v => `<option value="${v}">${v}</option>`).join("");
+  $("cfg-s1v").innerHTML = opts; $("cfg-s2v").innerHTML = opts;
+  $("cfg-s1v").value = "Charon"; $("cfg-s2v").value = "Sulafat";
+}
+function syncCastUi() {
+  const dual = $("cfg-dlg").value === "dual";
+  $("s2n-box").style.display = dual ? "flex" : "none";
+  $("s2v-box").style.display = dual ? "flex" : "none";
+  refreshAllPlans();
+}
+
+async function bootstrapStudio() {
+  try {
+    setStatus("🔄 Connecting to MONAD backend...", "#38bdf8");
+    const res = await callBackend("bootstrap", { hubFolder: $("cfg-hub").value.trim() });
+    updateKeyPill(res.keys);
+    if (res.hubFolder) $("cfg-hub").value = res.hubFolder;
+    if (res.hub) {
+      populateHubDropdowns(res.hub.episodes || [], res.hub.jsons || []);
+      const c = res.hub.config || {};
+      if (c.s1_name) $("cfg-s1n").value = c.s1_name;
+      if (c.s2_name) $("cfg-s2n").value = c.s2_name;
+      if (c.s1_voice && VOICES.includes(c.s1_voice)) $("cfg-s1v").value = c.s1_voice;
+      if (c.s2_voice && VOICES.includes(c.s2_voice)) $("cfg-s2v").value = c.s2_voice;
+      if (c.dialogue_type) $("cfg-dlg").value = c.dialogue_type;
+      if (c.flow_theme) $("fl-theme").value = c.flow_theme;
+      if (c.flow_pacing_mode && FLOW_PACING[c.flow_pacing_mode]) $("fl-pace").value = c.flow_pacing_mode;
+      if (c.flow_slate_mode) $("fl-slate").value = c.flow_slate_mode;
+    }
+    syncCastUi();
+    setStatus(`✅ Connected (${res.version} · Schema v${res.schema_version}) — ${res.keys.count} key(s) in vault.`, "#22c55e");
+    logLine(`Bootstrap OK: ${res.version} (${IS_GAS_NATIVE ? "GAS Native" : "GitHub Pages Bridge"})`);
+  } catch (e) {
+    setStatus("⚠️ " + e.message, "#f59e0b");
+    logLine("Bootstrap warning: " + e.message);
+  }
+}
+
+function updateKeyPill(keys) {
+  const cnt = (keys && keys.count) || 0;
+  const p = $("pill-keys");
+  p.textContent = `🔑 Keys: ${cnt}`;
+  p.className = "pill " + (cnt > 0 ? "ok" : "warn");
+}
+function populateHubDropdowns(eps, jsons) {
+  const prevEp = $("sel-ep").value;
+  $("sel-ep").innerHTML = (eps.length ? eps : [{ name: "Episode_01" }]).map(e => `<option value="${e.name}">${e.name}</option>`).join("");
+  if (eps.some(e => e.name === prevEp)) $("sel-ep").value = prevEp;
+  $("sel-json").innerHTML = (jsons.length ? jsons : [{ id: "", label: "No JSON files found in Hub" }]).map(j => `<option value="${j.id}">${j.label}</option>`).join("");
+}
+
+async function saveKeys() {
+  try {
+    const res = await callBackend("saveKeys", { primaryKey: $("in-pk").value, backupKeys: $("in-bk").value });
+    $("in-pk").value = ""; $("in-bk").value = "";
+    updateKeyPill(res.keys);
+    setStatus(`🔐 Saved ${res.keys.count} key(s) securely into GAS Script Properties.`, "#22c55e");
+  } catch (e) { setStatus("❌ " + e.message, "#ef4444"); }
+}
+async function clearKeys() {
+  try {
+    const res = await callBackend("clearKeys", {});
+    updateKeyPill(res.keys);
+    setStatus("🗑️ Cleared GAS Key Vault.", "#38bdf8");
+  } catch (e) { setStatus("❌ " + e.message, "#ef4444"); }
+}
+async function validateModels() {
+  try {
+    setStatus("🩺 Probing LLM, TTS & Video-Aux models (0 RPD)...", "#38bdf8");
+    const res = await callBackend("validateModels", { includePaid: false });
+    const r = res.report;
+    const fmt = obj => Object.entries(obj).map(([k, v]) => `${k}: <b>${v}</b>`).join(" · ");
+    $("validator-card").style.display = "block";
+    $("validator-card").innerHTML = `<b>LLM:</b> ${fmt(r.llm)}<br><b>TTS:</b> ${fmt(r.tts)}<br><b>Video-Aux:</b> ${fmt(r.aux)}`;
+    setStatus("✅ 0-RPD Model Validator complete.", "#22c55e");
+  } catch (e) { setStatus("❌ " + e.message, "#ef4444"); }
+}
+async function syncSkills() {
+  try {
+    setStatus("📚 Scanning Drive for newest 3 Gemini Skills docs...", "#38bdf8");
+    const res = await callBackend("syncSkills", {});
+    $("pill-skills").textContent = `📚 Skills: ${res.docCount}/3`;
+    $("pill-skills").className = "pill " + (res.docCount > 0 ? "ok" : "warn");
+    setStatus(`📚 Loaded ${res.docCount}/3 Skill Docs (${res.totalChars.toLocaleString()} chars).`, res.docCount ? "#22c55e" : "#f59e0b");
+  } catch (e) { setStatus("❌ " + e.message, "#ef4444"); }
+}
+async function refreshDriveHub() {
+  try {
+    const res = await callBackend("listDriveHub", { hubFolder: $("cfg-hub").value.trim(), episodeFolder: $("sel-ep").value });
+    populateHubDropdowns(res.episodes, res.jsons);
+    setStatus(`☁️ Drive Hub refreshed (${res.episodes.length} episodes, ${res.jsons.length} JSONs).`, "#22c55e");
+  } catch (e) { setStatus("❌ " + e.message, "#ef4444"); }
+}
+async function createEpisode() {
+  const nm = $("in-new-ep").value.trim();
+  if (!nm) return;
+  try {
+    const res = await callBackend("createEpisode", { hubFolder: $("cfg-hub").value.trim(), episodeName: nm });
+    $("in-new-ep").value = "";
+    await refreshDriveHub();
+    $("sel-ep").value = res.episode.name;
+    setStatus(`➕ Episode folder ready: ${res.episode.name}`, "#22c55e");
+  } catch (e) { setStatus("❌ " + e.message, "#ef4444"); }
+}
+async function loadSelectedJson() {
+  const fid = $("sel-json").value;
+  if (!fid) return setStatus("Select a JSON file first.", "#f59e0b");
+  try {
+    const res = await callBackend("loadDriveJson", { fileId: fid });
+    const d = res.data;
+    if (d && !Array.isArray(d) && d.structured_script) {
+      $("txt-raw").value = d.raw_input || "";
+      $("txt-json").value = typeof d.structured_script === "string" ? d.structured_script : JSON.stringify(d.structured_script, null, 2);
+      if (d.dialogue_type) $("cfg-dlg").value = d.dialogue_type;
+    } else {
+      const turns = Array.isArray(d) ? d : (d.turns || []);
+      $("txt-json").value = JSON.stringify(turns, null, 2);
+    }
+    $("tts-out-name").value = res.name.replace(/\.json$/i, "");
+    syncCastUi();
+    setStatus(`📂 Loaded ${res.name}`, "#22c55e");
+  } catch (e) { setStatus("❌ " + e.message, "#ef4444"); }
+}
+async function saveSessionJson() {
+  try {
+    const res = await callBackend("saveSessionJson", {
+      hubFolder: $("cfg-hub").value.trim(),
+      sessionName: $("sel-ep").value || "Episode",
+      session: {
+        dialogue_type: $("cfg-dlg").value, lang: $("cfg-lang").value, mood: $("cfg-mood").value,
+        s1_name: $("cfg-s1n").value, s1_voice: $("cfg-s1v").value, s2_name: $("cfg-s2n").value, s2_voice: $("cfg-s2v").value,
+        raw_input: $("txt-raw").value, structured_script: $("txt-json").value
+      }
+    });
+    setStatus(`💾 Saved Session to Drive: ${res.saved.name}`, "#22c55e");
+  } catch (e) { setStatus("❌ " + e.message, "#ef4444"); }
+}
+async function saveStudioConfig() {
+  try {
+    await callBackend("saveConfig", {
+      hubFolder: $("cfg-hub").value.trim(),
+      config: {
+        drive_folder: $("cfg-hub").value.trim(), selected_episode_folder: $("sel-ep").value,
+        script_model: $("cfg-llm").value, thinking_level: $("cfg-think").value,
+        dialogue_type: $("cfg-dlg").value, s1_name: $("cfg-s1n").value, s1_voice: $("cfg-s1v").value,
+        s2_name: $("cfg-s2n").value, s2_voice: $("cfg-s2v").value,
+        flow_theme: $("fl-theme").value, flow_aspect_ratio: $("fl-ar").value,
+        flow_pacing_mode: $("fl-pace").value, flow_slate_mode: $("fl-slate").value,
+        bidi_isolate_srt: $("tts-bidi").checked
+      }
+    });
+    setStatus("⚙️ Saved studio_config.json (Zero secrets) to Drive Hub.", "#22c55e");
+  } catch (e) { setStatus("❌ " + e.message, "#ef4444"); }
+}
+
+// ---- Script Parsing, Validation, Turn Math & BiDi SRT ----
+function parseTurnsSafe(rawStr) {
+  const s = String(rawStr || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  if (!s) return { turns: [], err: "" };
+  try {
+    const obj = JSON.parse(s);
+    if (obj && !Array.isArray(obj) && Array.isArray(obj.prompts) && !obj.turns) {
+      return { turns: [], err: "This is a Flow_Prompts.json manifest, not a TTS turns script!" };
+    }
+    const arr = Array.isArray(obj) ? obj : (Array.isArray(obj.turns) ? obj.turns : []);
+    return { turns: arr.filter(t => t && typeof t.text === "string" && t.text.trim()), err: "" };
+  } catch (e) {
+    return { turns: [], err: "Invalid JSON: " + e.message };
+  }
+}
+function instantRawToJson() {
+  const raw = $("txt-raw").value.trim();
+  if (!raw) return setStatus("Paste raw text first.", "#f59e0b");
+  const p = parseTurnsSafe(raw);
+  if (p.turns.length) {
+    $("txt-json").value = JSON.stringify(p.turns, null, 2);
+    refreshAllPlans();
+    return setStatus(`⚡ Imported ${p.turns.length} JSON turn(s) (0 API).`, "#22c55e");
+  }
+  const isDual = $("cfg-dlg").value === "dual";
+  const s1 = $("cfg-s1n").value.trim() || "Speaker 1", s2 = $("cfg-s2n").value.trim() || "Speaker 2";
+  const paras = raw.split(/\n\s*\n+/).map(x => x.trim()).filter(Boolean);
+  const lines = paras.length > 1 ? paras : raw.split(/\n+/).map(x => x.trim()).filter(Boolean);
+  const turns = lines.map((txt, i) => ({ speaker: (!isDual || i % 2 === 0) ? s1 : s2, style: "", text: txt }));
+  $("txt-json").value = JSON.stringify(turns, null, 2);
+  refreshAllPlans();
+  setStatus(`⚡ Converted ${turns.length} turn(s) locally (0 API).`, "#22c55e");
+}
+function instantFlipSpeakers() {
+  const p = parseTurnsSafe($("txt-json").value);
+  if (!p.turns.length) return setStatus("No valid turns in TTS JSON box.", "#f59e0b");
+  const nextMode = $("cfg-dlg").value === "dual" ? "single" : "dual";
+  $("cfg-dlg").value = nextMode;
+  const s1 = $("cfg-s1n").value.trim() || "Speaker 1", s2 = $("cfg-s2n").value.trim() || "Speaker 2";
+  const flipped = p.turns.map((t, i) => ({
+    speaker: (nextMode === "single" || i % 2 === 0) ? s1 : s2,
+    style: t.style || "",
+    text: nextMode === "single" ? String(t.text).replace(/\|[^|]+\|/g, " ").replace(/\|/g, " ").replace(/\s{2,}/g, " ").trim() : t.text
+  }));
+  $("txt-json").value = JSON.stringify(flipped, null, 2);
+  syncCastUi();
+  setStatus(`🔁 Flipped to ${nextMode.toUpperCase()} (${flipped.length} turns, 0 API).`, "#22c55e");
+}
+function validateAndFixJson() {
+  const cleaned = $("txt-json").value.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").replace(/,\s*([\]}])/g, "$1");
+  const p = parseTurnsSafe(cleaned);
+  if (p.err) return setStatus("❌ " + p.err, "#ef4444");
+  if (!p.turns.length) return setStatus("⚠️ 0 speakable turns found.", "#f59e0b");
+  const s1 = $("cfg-s1n").value.trim() || "Speaker 1";
+  const fixed = p.turns.map(t => ({ speaker: String(t.speaker || s1).trim(), style: String(t.style || "").trim(), text: String(t.text).trim() }));
+  $("txt-json").value = JSON.stringify(fixed, null, 2);
+  refreshAllPlans();
+  setStatus(`✅ Validated & normalized ${fixed.length} turn(s).`, "#22c55e");
+}
+async function runLlmScript() {
+  const op = $("cfg-op").value;
+  const src = (op === "raw_to_json") ? ($("txt-raw").value.trim() || $("txt-json").value.trim()) : ($("txt-json").value.trim() || $("txt-raw").value.trim());
+  if (!src) return setStatus("Paste source text or JSON first.", "#f59e0b");
+  try {
+    setProgress(25); setStatus(`🎭 Running LLM [${op}] via ${$("cfg-llm").value}...`, "#38bdf8");
+    const res = await callBackend("runLlmScript", {
+      opMode: op, skillMode: $("cfg-skill").value, dialogueType: $("cfg-dlg").value,
+      lang: $("cfg-lang").value, mood: $("cfg-mood").value,
+      s1Name: $("cfg-s1n").value, s1Voice: $("cfg-s1v").value, s2Name: $("cfg-s2n").value, s2Voice: $("cfg-s2v").value,
+      scriptModel: $("cfg-llm").value, thinkingLevel: $("cfg-think").value, rotationMode: $("cfg-rot").value,
+      instruction: $("in-inst").value, includeDriveSkills: $("chk-skills").checked, userPrompt: src
+    });
+    $("txt-json").value = JSON.stringify(res.turns, null, 2);
+    refreshAllPlans();
+    setProgress(100); setStatus(`✅ LLM OK via ${res.modelUsed} (${res.keyLabel}) — ${res.turns.length} turns.`, "#22c55e");
+    logLine(`LLM [${op}] OK: ${res.turns.length} turns via ${res.modelUsed}`);
+  } catch (e) { setProgress(0); setStatus("❌ " + e.message, "#ef4444"); }
+}
+
+function estimateTurnsStats(turns) {
+  let words = 0, arChars = 0, swaps = 0, prevSpk = "";
+  turns.forEach(t => {
+    const clean = String(t.text || "").replace(/<[^<>]{1,28}>/g, " ").trim();
+    words += clean ? clean.split(/\s+/).length : 0;
+    arChars += (clean.match(/[\u0621-\u064a]/g) || []).length;
+    const sp = String(t.speaker || "").trim().toLowerCase();
+    if (sp && prevSpk && sp !== prevSpk) swaps++;
+    if (sp) prevSpk = sp;
+  });
+  const wpm = arChars > 10 ? 120 : 150;
+  const estSec = words ? (words / wpm) * 60 : 0;
+  return { words, swaps, estSec, estAudioToks: Math.round(estSec * 25), isArabic: arChars > 10 };
+}
+function splitBatches(turns) {
+  const isDual = $("cfg-dlg").value === "dual";
+  const prof = BATCH_PROFILES[$("tts-batch").value] || BATCH_PROFILES.quota_saver;
+  const batches = []; let cur = [], curTok = 0, curSw = 0, prevSpk = "";
+  turns.forEach(t => {
+    const tok = Math.max(40, estimateTurnsStats([t]).estAudioToks);
+    const sp = String(t.speaker || "").trim().toLowerCase();
+    const sw = (isDual && cur.length && prevSpk && sp && sp !== prevSpk) ? 1 : 0;
+    if (cur.length && (curTok + tok > prof.maxOut || (isDual && curSw + sw > prof.maxSwaps))) {
+      batches.push(cur); cur = [t]; curTok = tok; curSw = 0; prevSpk = sp;
+    } else {
+      cur.push(t); curTok += tok; curSw += sw; if (sp) prevSpk = sp;
+    }
+  });
+  if (cur.length) batches.push(cur);
   return batches;
 }
-function buildFlowPlanClient(turns) {
-  const tk=$('cfg-flowTheme').value||'sacred_safe_space', theme=FLOW_THEMES[tk]||FLOW_THEMES.sacred_safe_space;
-  const rawDur=turns.length?Math.max(6,estimateTurnsStats(turns).estSec):0;
-  const dec=Math.max(0,Math.min(0.5,Number($('cfg-flowTempoDecrease').value||0.5))), speed=Math.max(0.5,1-dec), adjDur=rawDur?rawDur/speed:0;
-  const userSpi=Number($('cfg-flowSecPerImage').value||0), cadence=userSpi>=3?userSpi:theme.sec;
-  const count=adjDur?Math.max(1,Math.min(120,Math.round(adjDur/cadence))):0, epBase=resolveSmartBaseName(false), slots=[], win=count?adjDur/count:0;
-  for(let i=0;i<count;i++){
-    const stS=i*win, enS=Math.min(adjDur,(i+1)*win), tIdx=Math.min(turns.length-1,Math.floor((i/Math.max(1,count))*turns.length));
-    const ex=turns[tIdx]?String(turns[tIdx].text||'').replace(/<[^>]+>/g,' ').trim().slice(0,220):'Atmospheric bridge', tsTag=`${fmtTsTag(stS)}-${fmtTsTag(enS)}`;
-    slots.push({index:i+1,startSec:+stS.toFixed(2),endSec:+enS.toFixed(2),startSrt:fmtSrt(stS),endSrt:fmtSrt(enS),timestampTag:tsTag,imageFilename:`${epBase}_IMG_${String(i+1).padStart(3,'0')}_${tsTag}.png`,spokenExcerpt:ex});
+
+// ---- Flow Matrix v2.0 Client Planner & 34s Window Verifier (Exact Parity with Colab v3.8.0!) ----
+function fmtSrt(sec) {
+  const ms = Math.max(0, Math.round(sec * 1000));
+  const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000), s = Math.floor((ms % 60000) / 1000), r = ms % 1000;
+  return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")},${String(r).padStart(3,"0")}`;
+}
+function fmtClock(sec) {
+  const s = Math.max(0, Math.round(sec));
+  return `${String(Math.floor(s / 60)).padStart(2,"0")}:${String(s % 60).padStart(2,"0")}`;
+}
+function fmtFileTs(sec) {
+  const s = Math.max(0, Math.round(sec));
+  return `${String(Math.floor(s / 60)).padStart(2,"0")}m${String(s % 60).padStart(2,"0")}s`;
+}
+function verify34sWindow(slots) {
+  if (!slots.length) return { ok: true, maxIn34s: 0, minDur: 0 };
+  const starts = slots.map(s => s.start_sec).sort((a, b) => a - b);
+  let maxW = 0, j = 0;
+  for (let i = 0; i < starts.length; i++) {
+    while (j < starts.length && starts[j] < starts[i] + 34.0 - 0.0001) j++;
+    if (j - i > maxW) maxW = j - i;
   }
-  return {episodeName:epBase,themeKey:tk,themeLabel:theme.label,visualDirective:theme.dir,aspectRatio:$('cfg-flowAspectRatio').value||'16:9',rawDurSec:+rawDur.toFixed(1),tempoDecrease:dec,effectiveSpeed:+speed.toFixed(2),adjustedDurSec:+adjDur.toFixed(1),secPerImage:count?+(adjDur/count).toFixed(1):cadence,promptCount:count,slots};
+  const minDur = Math.min(...slots.map(s => s.duration_sec));
+  return { ok: maxW <= 10 && minDur >= 3.35, maxIn34s: maxW, minDur: Number(minDur.toFixed(2)) };
 }
-function updatePlanCards() {
-  $('lbl-flow-dec').textContent=Number($('cfg-flowTempoDecrease').value||0.5).toFixed(2);
-  let turns=[]; try{turns=parseTurnsFromText($('txt-json').value);}catch(e){}
-  const st=estimateTurnsStats(turns), batches=splitTurnsIntoBatches(turns), tf=$('cfg-enableTempo').checked?Math.max(0.5,1+Number($('cfg-tempoPct').value||0)/100):1, outName=resolveSmartBaseName();
-  $('plan-card').innerHTML=`📝 <b>${st.words}</b> words · ⏱ ~${fmtDur(st.estSec)} (→ ~${fmtDur(st.estSec/tf)} @ ${tf.toFixed(2)}×) · 🔁 <b>${st.swaps}</b> swaps · 🧩 <b>${batches.length}</b> GAS-safe chunk(s) · 🏷️ <code>${esc(outName)}</code>`;
-  const fl=buildFlowPlanClient(turns), sample=fl.slots[0]?fl.slots[0].imageFilename:`${fl.episodeName}_IMG_001_00m00s-00m12s.png`;
-  $('flow-plan-card').innerHTML=`🎨 <b>Flow Math:</b> Raw ~${fmtDur(fl.rawDurSec)} → -${fl.tempoDecrease.toFixed(2)} (${fl.effectiveSpeed}×) = <b>~${fmtDur(fl.adjustedDurSec)}</b> → <b>${fl.promptCount} prompt(s)</b> (~${fl.secPerImage}s/img) · <code>${esc(sample)}</code>`;
-  $('synth-summary').innerHTML=`🎙️ <b>Model:</b> ${esc($('cfg-ttsModel').value)} | <b>Cast:</b> ${esc($('cfg-dialogueType').value.toUpperCase())} (${esc($('cfg-s1Voice').value)}${$('cfg-dialogueType').value==='dual'?' + '+esc($('cfg-s2Voice').value):''})<br>📝 <b>Turns:</b> ${turns.length} (${st.swaps} swaps → <b>${batches.length} GAS-safe chunk(s)</b>) | 🏷️ <b>Output:</b> <code>${esc(outName)}.${$('sel-export-fmt').value==='mp3'?'mp3':'wav'}</code>`;
+function buildFlowPlan(turns) {
+  const st = estimateTurnsStats(turns);
+  const exactDur = Number($("fl-dur").value || 0);
+  const dec = Math.max(0, Math.min(0.5, Number($("fl-dec").value || 0.15)));
+  const adjDur = exactDur > 1 ? exactDur : (st.estSec > 0 ? st.estSec / Math.max(0.5, 1 - dec) : 0);
+  const pMode = $("fl-pace").value;
+  const spec = FLOW_PACING[pMode] || FLOW_PACING.adaptive_10_34;
+  const customSpi = Math.max(3.4, Number($("fl-spi").value || 6.0));
+  const targetSpi = (pMode === "custom") ? customSpi : spec.targetS;
+  const maxAllowed = adjDur > 0 ? Math.max(1, Math.floor(adjDur / 3.4)) : 0;
+  const count = adjDur > 0 ? (pMode === "max_10_34" ? maxAllowed : Math.max(1, Math.min(maxAllowed, Math.round(adjDur / targetSpi)))) : 0;
+  const epBase = ($("tts-out-name").value.trim() || $("sel-ep").value || "Episode").replace(/[^a-zA-Z0-9_\-\u0621-\u064a]+/g, "_");
+  const fullWords = turns.map(t => String(t.text || "").replace(/<[^<>]{1,28}>/g, " ").trim()).filter(Boolean);
+  const pad = count >= 1000 ? 4 : 3;
+  const slots = [];
+  const step = count > 0 ? adjDur / count : 0;
+  for (let i = 0; i < count; i++) {
+    const s0 = Number((i * step).toFixed(3));
+    const s1 = Number((i === count - 1 ? adjDur : (i + 1) * step).toFixed(3));
+    const code = "S" + String(i + 1).padStart(pad, "0");
+    const tIdx = fullWords.length ? Math.min(fullWords.length - 1, Math.floor((i / count) * fullWords.length)) : -1;
+    const excerpt = tIdx >= 0 ? fullWords[tIdx].slice(0, 260) : "(Atmospheric scene)";
+    slots.push({
+      index: i + 1, slate_code: code, start_sec: s0, end_sec: s1, duration_sec: Number(Math.max(0.1, s1 - s0).toFixed(3)),
+      start_srt: fmtSrt(s0), end_srt: fmtSrt(s1), timestamp_tag: `${fmtFileTs(s0)}-${fmtFileTs(s1)}`,
+      image_filename: `${epBase}_${code}_${fmtFileTs(s0)}-${fmtFileTs(s1)}.png`,
+      spoken_turn_indices: tIdx >= 0 ? [tIdx + 1] : [], anchor_phrase: excerpt.slice(0, 80), spoken_excerpt: excerpt
+    });
+  }
+  const waveSize = Math.max(15, Math.min(60, parseInt($("fl-wave").value || "40", 10)));
+  return { epBase, adjDur, maxAllowed, count, waveSize, waveCount: count ? Math.ceil(count / waveSize) : 0, audit: verify34sWindow(slots), slots };
 }
 
-function instantRawToJsonUi() {
-  const raw=($('txt-raw').value||'').trim(); if(!raw) return setStatus('Paste raw text first.','#f59e0b');
-  const isDual=($('cfg-dialogueType').value==='dual'), s1=$('cfg-s1Name').value.trim()||'Speaker 1', s2=$('cfg-s2Name').value.trim()||'Speaker 2';
-  let turns=[]; try{turns=parseTurnsFromText(raw);}catch(e){}
-  if(!turns.length){const paras=raw.split(/\n\s*\n+/).map(p=>p.trim()).filter(Boolean), blocks=paras.length>1?paras:raw.split(/\n+/).map(p=>p.trim()).filter(Boolean); turns=blocks.map((txt,i)=>({speaker:(!isDual||i%2===0)?s1:s2,style:'',text:txt}));}
-  $('txt-json').value=JSON.stringify(turns,null,2); localStorage.setItem('MONAD_DRAFT_JSON',$('txt-json').value); updatePlanCards(); setStatus(`⚡ Instant Raw→JSON: ${turns.length} turn(s) (0 API).`,'#22c55e');
+function refreshAllPlans() {
+  const { turns, err } = parseTurnsSafe($("txt-json").value);
+  if (err) {
+    $("script-plan-card").innerHTML = `<span style="color:#fca5a5">⚠️ ${err}</span>`;
+  } else {
+    const st = estimateTurnsStats(turns), batches = splitBatches(turns);
+    $("script-plan-card").innerHTML = `📝 <b>${turns.length}</b> turns · <b>${st.words}</b> words · ⏱ ~<b>${fmtClock(st.estSec)}</b> · 🔁 <b>${st.swaps}</b> swaps · 🧩 <b>${batches.length}</b> TTS chunk(s)`;
+  }
+  const fp = buildFlowPlan(turns);
+  const col = fp.audit.ok ? "#4ade80" : "#f59e0b";
+  $("flow-plan-card").innerHTML =
+    `🎨 <b>Flow Matrix v2.0:</b> Audio ~<b>${fmtClock(fp.adjDur)}</b> → <b>${fp.count} scene(s)</b> (≤10/34s Max=${fp.maxAllowed}) · <b>${fp.waveCount} wave(s)</b> (${fp.waveSize}/wave)<br>` +
+    `<span style="color:${col}">✅ 34s Audit: max <b>${fp.audit.maxIn34s}/10</b> imgs/34s · min <b>${fp.audit.minDur}s</b>/img [${fp.audit.ok ? "PASS" : "CHECK"}]</span> · Slate: <b>${$("fl-slate").value}</b> (Safe ${$("fl-safe").value}%)`;
 }
-function instantFlipSpeakersUi() {
-  let turns=[]; try{turns=parseTurnsFromText($('txt-json').value);}catch(e){return setStatus('Load valid JSON first.','#f59e0b');}
-  if(!turns.length) return;
-  const nextMode=($('cfg-dialogueType').value==='dual')?'single':'dual', s1=$('cfg-s1Name').value.trim()||'Speaker 1', s2=$('cfg-s2Name').value.trim()||'Speaker 2';
-  $('cfg-dialogueType').value=nextMode;
-  const flipped=turns.map((t,i)=>({speaker:(nextMode==='single'||i%2===0)?s1:s2,style:String(t.style||'').trim(),text:nextMode==='single'?String(t.text||'').replace(/\|[^|]+\|/g,' ').replace(/\|/g,' ').replace(/\s{2,}/g,' ').trim():String(t.text||'').trim()}));
-  $('txt-json').value=JSON.stringify(flipped,null,2); syncCastVisibility(); setStatus(`🔁 Flipped to ${nextMode.toUpperCase()} (${flipped.length} turns, 0 API).`,'#22c55e');
-}
-function validateJsonInternal(raw) {
-  const issues=[]; let s=String(raw||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').replace(/,\s*([\]}])/g,'$1').trim();
-  if(!s) return {ok:false,issues:['TTS JSON is empty.'],fixed:''};
-  let arr; try{const obj=JSON.parse(s); arr=Array.isArray(obj)?obj:(Array.isArray(obj.turns)?obj.turns:null);}catch(e){return {ok:false,issues:['Invalid JSON: '+e.message],fixed:''};}
-  if(!arr||!arr.length) return {ok:false,issues:['No speakable turns array found.'],fixed:''};
-  const s1=$('cfg-s1Name').value.trim()||'Speaker 1', isDual=($('cfg-dialogueType').value==='dual'), cleaned=[];
-  arr.forEach((t,i)=>{
-    if(!t||typeof t.text!=='string'||!t.text.trim()){issues.push(`Turn #${i+1}: empty text dropped.`);return;}
-    const spk=isDual?(String(t.speaker||'').trim()||s1):s1; if(isDual&&!t.speaker) issues.push(`Turn #${i+1}: assigned "${s1}".`);
-    const entry={speaker:spk,text:t.text.trim()}; if(String(t.style||'').trim()) entry.style=String(t.style).trim(); cleaned.push(entry);
-  });
-  return {ok:issues.length===0,issues,fixed:JSON.stringify(cleaned,null,2)};
-}
-function cleanTurnsUi() { const r=validateJsonInternal($('txt-json').value); if(!r.fixed) return setStatus('❌ Cannot clean — try AI Repair.','#ef4444'); $('txt-json').value=r.fixed; $('json-gate-box').style.display='none'; updatePlanCards(); setStatus('🧹 Cleaned & normalized TTS JSON.','#22c55e'); }
-function validateJsonUi() {
-  const r=validateJsonInternal($('txt-json').value); STATE.pendingFixJson=r.fixed||'';
-  if(r.ok){$('json-gate-box').style.display='none';$('btn-apply-fix').style.display='none';$('btn-ai-fix').style.display='none';setStepper(1,'done','JSON Valid');setStatus('✅ JSON validation PASSED.','#22c55e');}
-  else{$('json-gate-box').style.display='block';$('json-gate-box').innerHTML=`<b>🛡️ ${r.issues.length} issue(s):</b> `+r.issues.map(esc).join(' · ');$('btn-apply-fix').style.display=r.fixed?'inline-block':'none';$('btn-ai-fix').style.display='inline-block';setStatus(`⚠️ Found ${r.issues.length} issue(s).`,'#f59e0b');}
-}
-function applyAutoFixUi() { if(!STATE.pendingFixJson)return; $('txt-json').value=STATE.pendingFixJson; $('json-gate-box').style.display='none'; $('btn-apply-fix').style.display='none'; $('btn-ai-fix').style.display='none'; updatePlanCards(); setStatus('✅ Applied Auto-Fix.','#22c55e'); }
 
-async function runLlmActionUi(isRepair) {
-  const cfg=readConfigFromUi(), op=$('sel-llm-op').value, src=(isRepair||op!=='raw_to_json')?($('txt-json').value.trim()||$('txt-raw').value.trim()):($('txt-raw').value.trim()||$('txt-json').value.trim());
-  if(!src) return setStatus('Enter raw text or JSON first.','#f59e0b');
-  setStepper(2,'active',isRepair?'AI Repair':op); setProgress(25,`Calling ${cfg.scriptModel}...`); setStatus(`🎭 Running LLM via ${cfg.scriptModel}...`,'#38bdf8');
+async function runFlowMatrixWaves() {
+  const { turns, err } = parseTurnsSafe($("txt-json").value);
+  if (err || !turns.length) return setStatus("Load or generate valid TTS JSON turns first.", "#f59e0b");
+  const plan = buildFlowPlan(turns);
+  if (!plan.count) return setStatus("Storyboard has 0 scenes.", "#f59e0b");
+  CANCEL_FLAG = false;
+  $("btn-run-flow").disabled = true;
+  const waves = [];
+  for (let i = 0; i < plan.slots.length; i += plan.waveSize) waves.push(plan.slots.slice(i, i + plan.waveSize));
+  const chips = waves.map((_, i) => ({ idx: i + 1, state: "", icon: "⏳", meta: "wave" }));
+  setChips(chips);
+  let allScenes = [], bible = "", models = [];
   try {
-    STATE.apiCounts.llm++; updateQuotaPill();
-    const r=await apiCall('p1Llm',{scriptModel:cfg.scriptModel,thinkingLevel:isRepair?'minimal':cfg.thinkingLevel,autoShiftModels:cfg.autoShiftModels,includePaidModels:cfg.includePaidModels,dialogueType:cfg.dialogueType,s1Name:cfg.s1Name,s1Voice:cfg.s1Voice,s2Name:cfg.s2Name,s2Voice:cfg.s2Voice,lang:cfg.lang,mood:cfg.mood,skillMode:cfg.skillMode,opMode:op,useDriveSkills:cfg.useDriveSkillsInLlm,extraNote:$('inp-llm-inst').value,systemPromptOverride:isRepair?'Strict JSON repair engine. Return ONLY {"turns":[{"speaker":"...","style":"","text":"..."}]} preserving all spoken words verbatim.':'',userPrompt:(op==='edit_json'&&$('inp-llm-inst').value.trim())?(`USER REQUEST:\n${$('inp-llm-inst').value}\n\nCURRENT JSON:\n${src}`):src});
-    const turns=parseTurnsFromText(r.text); $('txt-json').value=JSON.stringify(turns,null,2); localStorage.setItem('MONAD_DRAFT_JSON',$('txt-json').value); updatePlanCards();
-    setStepper(2,'done',`LLM OK (${turns.length} turns)`); setProgress(100,`LLM complete (${r.model})`,'ok'); setStatus(`✅ LLM complete via ${r.model} (${turns.length} turns).`,'#22c55e'); logLine(`LLM OK (${r.model}, ${r.keyLabel}): ${turns.length} turns`);
-  } catch(e){setStepper(2,'err','LLM Failed');setProgress(100,'Error','err');setStatus('❌ LLM failed: '+e.message,'#ef4444');logLine('LLM ERROR: '+e.message);}
-}
-async function exportCleanJsonToDriveUi() { const v=validateJsonInternal($('txt-json').value); if(!v.fixed) return setStatus('Fix JSON errors before saving.','#f59e0b'); try { const r=await apiCall('saveJsonToDrive',{scope:'episode',fileName:resolveSmartBaseName(false)+'.json',content:v.fixed}); setStatus('📤 Saved Clean JSON: '+r.file.name,'#22c55e'); } catch(e){setStatus('❌ '+e.message,'#ef4444');} }
-async function generateFlowPromptsUi() {
-  let turns=[]; try{turns=parseTurnsFromText($('txt-json').value);}catch(e){}
-  if(!turns.length) return setStatus('Load or generate TTS JSON first.','#f59e0b');
-  const plan=buildFlowPlanClient(turns); setStepper(2,'active',`Flow (${plan.promptCount} imgs)`); setProgress(30,`Generating ${plan.promptCount} Flow prompts...`);
-  try {
-    STATE.apiCounts.llm++; updateQuotaPill();
-    const r=await apiCall('generateFlow',{plan,extraNote:$('inp-flow-note').value});
-    $('txt-flow-out').value=r.txtPreview; $('txt-flow-out').style.display='block';
-    setStepper(2,'done',`Flow: ${r.promptCount} prompts`); setProgress(100,`Saved ${r.promptCount} Flow prompts`,'ok'); setStatus(`🎨 Saved ${r.promptCount} Flow prompts (${r.txtFile.name}).`,'#22c55e'); logLine(`Flow Pack: ${r.txtFile.name}`);
-  } catch(e){setStepper(2,'err','Flow Failed');setStatus('❌ Flow failed: '+e.message,'#ef4444');}
+    for (let w = 0; w < waves.length; w++) {
+      if (CANCEL_FLAG) throw new Error("Stopped by user.");
+      chips[w].state = "running"; chips[w].icon = "🎨"; setChips(chips);
+      setProgress(((w + 0.3) / waves.length) * 95);
+      setStatus(`🎨 Flow Wave ${w + 1}/${waves.length} (${waves[w].length} scenes)...`, "#38bdf8");
+      const prevSummary = allScenes.slice(-2).map(s => `- #${s.index}: ${s.visual_prompt_clean.slice(0, 120)}`).join("\n");
+      const res = await callBackend("runFlowWave", {
+        episodeName: plan.epBase, themeKey: $("fl-theme").value, aspectRatio: $("fl-ar").value,
+        slateMode: $("fl-slate").value, safeBottomPct: Number($("fl-safe").value || 8),
+        waveIdx: w + 1, totalWaves: waves.length, slots: waves[w],
+        lockedVisualBible: bible, prevSummary: prevSummary, extraNote: $("fl-note").value,
+        scriptModel: $("cfg-llm").value, thinkingLevel: $("cfg-think").value
+      });
+      if (!bible && res.visual_bible) bible = res.visual_bible;
+      allScenes = allScenes.concat(res.scenes || []);
+      if (res.modelUsed && !models.includes(res.modelUsed)) models.push(res.modelUsed);
+      chips[w].state = "done"; chips[w].icon = "✅"; chips[w].meta = `${res.scenes.length}sc`; setChips(chips);
+      logLine(`Flow Wave ${w + 1}/${waves.length} OK (${res.scenes.length} scenes via ${res.keyLabel})`);
+    }
+    const manifest = {
+      schema_version: "2.0", studio_version: "v3.8.0", image_engine_target: "Google Flow (Nano Banana 3 / Nano Banana 2.1)",
+      episode_name: plan.epBase, produced_date: new Date().toISOString().slice(0, 10), rights: "Safe Space Audio Creation original",
+      model_used: models.join(", "), theme_key: $("fl-theme").value, aspect_ratio: $("fl-ar").value,
+      pacing_mode: $("fl-pace").value, slate_mode: $("fl-slate").value, safe_bottom_pct: Number($("fl-safe").value || 8),
+      recommended_video_crop_bottom_pct: $("fl-slate").value === "off" ? 0 : Math.max(5, Number($("fl-safe").value || 8) - 1),
+      adjusted_duration_sec: Number(plan.adjDur.toFixed(2)), window_34s_audit: verify34sWindow(allScenes),
+      prompt_count: allScenes.length, visual_bible: bible, prompts: allScenes
+    };
+    const txtLines = [`GOOGLE FLOW MATRIX v2.0 — ${plan.epBase} (${allScenes.length} scenes)`, `VISUAL BIBLE: ${bible}\n`];
+    allScenes.forEach(s => txtLines.push(`--- [${s.slate_code} | ${s.start_srt} --> ${s.end_srt}] ---\nFILE: ${s.image_filename}\nKWS : ${(s.visual_slug_keywords || []).join(", ")}\nPROMPT:\n${s.visual_prompt}\nNEG : ${s.negative_prompt}\n`));
+    const csvRows = [["index","slate_code","slate_text","start_srt","end_srt","duration_sec","image_filename","visual_slug_keywords","visual_prompt_clean","visual_prompt"].join(",")];
+    const csvEsc = v => '"' + String(v || "").replace(/"/g, '""') + '"';
+    allScenes.forEach(s => csvRows.push([s.index, s.slate_code, s.slate_text, s.start_srt, s.end_srt, s.duration_sec, s.image_filename, (s.visual_slug_keywords || []).join(", "), s.visual_prompt_clean, s.visual_prompt].map(csvEsc).join(",")));
+
+    LAST_FLOW_BUNDLE = { epBase: plan.epBase, manifest, txt: txtLines.join("\n"), csv: csvRows.join("\n") };
+    $("flow-dl-row").style.display = "flex";
+    $("txt-flow-preview").style.display = "block";
+    $("txt-flow-preview").value = LAST_FLOW_BUNDLE.txt.slice(0, 16000);
+    setProgress(100); setStatus(`🎨 Generated ${allScenes.length} Nano Banana 3 Flow prompts! Click Save to Drive or Download.`, "#22c55e");
+  } catch (e) {
+    setStatus("❌ Flow error: " + e.message, "#ef4444");
+    logLine("Flow error: " + e.message);
+  } finally { $("btn-run-flow").disabled = false; }
 }
 
-function updateReverbCard() {
-  const tPct=Number($('cfg-tempoPct').value||0), rPct=Number($('cfg-reverbMixPct').value||0), rm=REVERB_ROOMS[$('cfg-reverbRoom').value]||REVERB_ROOMS.warm_room;
-  $('lbl-tempo-pct').textContent=(tPct>0?'+':'')+tPct+'%'; $('lbl-rev-pct').textContent=rPct+'%';
-  $('rev-readout').textContent=rPct<=0?'🔊 Reverb OFF — 100% direct dry vocal with full bass and zero room tail.':`🔊 ${rm.label} · Dry 100% intact + Wet ${rPct}% (${(rm.maxWet*Math.pow(rPct/100,1.15)).toFixed(2)}×) · Tail ~${(rm.rt60*(0.55+0.65*(rPct/100))).toFixed(2)}s · Wet EQ ${rm.hp}Hz–${rm.lp}Hz`;
-  updatePlanCards();
-}
-async function scanDriveAudioUi() { try { const r=await apiCall('listDriveFiles',{scope:'hub',kind:'audio'}); $('sel-drive-audio').innerHTML=(r.files&&r.files.length)?r.files.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join(''):'<option value="">No audio files found</option>'; setStatus(`🔍 Found ${(r.files||[]).length} Drive audio file(s).`,'#38bdf8'); } catch(e){setStatus('❌ '+e.message,'#ef4444');} }
-function assignDriveAudio(slot) { const sel=$('sel-drive-audio'); if(!sel.value)return; const name=sel.selectedOptions[0].textContent; STATE.driveAudioSlots[slot]={id:sel.value,name}; $('lbl-'+slot+'-src').textContent='☁️ Drive: '+name; }
-function base64ToUint8(b64) { const bin=atob(b64.replace(/\s+/g,'')), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i); return u8; }
-function uint8ToBase64(u8) { let bin=''; for(let i=0;i<u8.length;i+=0x8000) bin+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000)); return btoa(bin); }
-
-async function loadAudioSlotFloat32(slot, targetSr) {
-  const fileEl=$('file-'+slot); let arrBuf=null;
-  if(fileEl&&fileEl.files&&fileEl.files[0]) arrBuf=await fileEl.files[0].arrayBuffer();
-  else if(STATE.driveAudioSlots[slot]){const r=await apiCall('readDriveBinary',{fileId:STATE.driveAudioSlots[slot].id}); arrBuf=base64ToUint8(r.base64).buffer;}
-  else if(slot==='base'&&STATE.lastMasterWavU8) arrBuf=STATE.lastMasterWavU8.slice().buffer;
-  if(!arrBuf) return null;
-  const actx=new (window.AudioContext||window.webkitAudioContext)();
+async function saveFlowPackDrive() {
+  if (!LAST_FLOW_BUNDLE) return;
   try {
-    const dec=await actx.decodeAudioData(arrBuf), off=new OfflineAudioContext(1,Math.max(1,Math.ceil(dec.duration*targetSr)),targetSr), src=off.createBufferSource();
-    src.buffer=dec; src.connect(off.destination); src.start(0); return (await off.startRendering()).getChannelData(0);
-  } finally { await actx.close(); }
+    setStatus("☁️ Saving Flow JSON + TXT + CSV to Drive Hub...", "#38bdf8");
+    const res = await callBackend("saveFlowPack", {
+      hubFolder: $("cfg-hub").value.trim(), episodeFolder: $("sel-ep").value,
+      episodeName: LAST_FLOW_BUNDLE.epBase, manifest: LAST_FLOW_BUNDLE.manifest,
+      txtContent: LAST_FLOW_BUNDLE.txt, csvContent: LAST_FLOW_BUNDLE.csv
+    });
+    setStatus(`✅ Saved to Drive: ${res.files.json.name} + .txt + .csv`, "#22c55e");
+  } catch (e) { setStatus("❌ " + e.message, "#ef4444"); }
 }
-function createRoomImpulse(ctx, rt60Sec) {
-  const sr=ctx.sampleRate, len=Math.max(256,Math.floor(sr*rt60Sec)), buf=ctx.createBuffer(1,len,sr), d=buf.getChannelData(0);
-  for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6);
-  return buf;
+
+function triggerDownload(filename, content, mime) {
+  const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
-async function applyWebAudio48kDsp(mono48k) {
-  const sr=48000, tf=$('cfg-enableTempo').checked?Math.max(0.5,Math.min(2.0,1+Number($('cfg-tempoPct').value||0)/100)):1.0;
-  const revPct=Number($('cfg-reverbMixPct').value||0), rm=REVERB_ROOMS[$('cfg-reverbRoom').value]||REVERB_ROOMS.warm_room;
-  const off=new OfflineAudioContext(1,Math.max(1,Math.ceil((mono48k.length/tf)+(revPct>0?rm.rt60:0.05)*sr)),sr);
-  const inBuf=off.createBuffer(1,mono48k.length,sr); inBuf.getChannelData(0).set(mono48k);
-  const src=off.createBufferSource(); src.buffer=inBuf; src.playbackRate.value=tf; let head=src;
-  if($('cfg-warmthGuard').checked){const hpf=off.createBiquadFilter();hpf.type='highpass';hpf.frequency.value=45;const eq=off.createBiquadFilter();eq.type='peaking';eq.frequency.value=125;eq.Q.value=1.0;eq.gain.value=1.5;head.connect(hpf);hpf.connect(eq);head=eq;}
-  const lim=off.createDynamicsCompressor(); lim.threshold.value=-1.5; lim.ratio.value=12; lim.attack.value=0.005; lim.release.value=0.05;
-  if(revPct>0){
-    const dryG=off.createGain();dryG.gain.value=1.0;head.connect(dryG);dryG.connect(lim);
-    const wHp=off.createBiquadFilter();wHp.type='highpass';wHp.frequency.value=rm.hp;const wLp=off.createBiquadFilter();wLp.type='lowpass';wLp.frequency.value=rm.lp;
-    const conv=off.createConvolver();conv.buffer=createRoomImpulse(off,rm.rt60*(0.55+0.65*(revPct/100)));
-    const wetG=off.createGain();wetG.gain.value=rm.maxWet*Math.pow(revPct/100,1.15);
-    head.connect(wHp);wHp.connect(wLp);wLp.connect(conv);conv.connect(wetG);wetG.connect(lim);
-  } else head.connect(lim);
-  lim.connect(off.destination); src.start(0); return (await off.startRendering()).getChannelData(0);
+function downloadTurnsJson() { triggerDownload(($("sel-ep").value || "Episode") + "_turns.json", $("txt-json").value, "application/json"); }
+function downloadFlowFile(ext) {
+  if (!LAST_FLOW_BUNDLE) return;
+  if (ext === "json") triggerDownload(`${LAST_FLOW_BUNDLE.epBase}_Flow_Prompts.json`, JSON.stringify(LAST_FLOW_BUNDLE.manifest, null, 2), "application/json");
+  if (ext === "txt") triggerDownload(`${LAST_FLOW_BUNDLE.epBase}_Flow_Prompts.txt`, LAST_FLOW_BUNDLE.txt, "text/plain;charset=utf-8");
+  if (ext === "csv") triggerDownload(`${LAST_FLOW_BUNDLE.epBase}_Flow_Prompts.csv`, "\uFEFF" + LAST_FLOW_BUNDLE.csv, "text/csv;charset=utf-8");
 }
-function findQuietestSplit(f32, targetIdx, sr) {
-  const win=Math.floor(sr*0.2), lo=Math.max(0,targetIdx-sr*5), hi=Math.min(f32.length-win,targetIdx+sr*5);
-  if(hi<=lo) return targetIdx; let best=targetIdx, bestE=Infinity;
-  for(let i=lo;i<hi;i+=Math.floor(win/2)){let e=0;for(let j=i;j<i+win;j+=16)e+=f32[j]*f32[j];if(e<bestE){bestE=e;best=i+Math.floor(win/2);}}
-  return best;
-}
-function applyLinearLoudness(f32, presetKey) {
-  const targetDb={podcast_16:-16,streaming_14:-14,asmr_18:-18}[presetKey]; if(!targetDb) return f32;
-  let sumSq=0, active=0; for(let i=0;i<f32.length;i+=4){const v=f32[i];if(Math.abs(v)>0.002){sumSq+=v*v;active++;}}
-  if(!active) return f32;
-  const gain=Math.min(4.0,Math.pow(10,(targetDb-20*Math.log10(Math.sqrt(sumSq/active)))/20)), out=new Float32Array(f32.length);
-  for(let i=0;i<f32.length;i++){const v=f32[i]*gain; out[i]=v>0.94?0.94:(v<-0.94?-0.94:v);}
+
+// ---- Pure-JS PCM16 WAV Stitcher & BiDi Arabic SRT Builder ----
+function b64ToBytes(b64) {
+  const bin = atob(b64.replace(/\s+/g, ""));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
-function encodeFloat32ToAudioBlob(f32_48k, fmtKey) {
-  let pcmFloat=f32_48k, sr=48000;
-  if(fmtKey==='wav24'){sr=24000;const len=Math.floor(f32_48k.length/2);pcmFloat=new Float32Array(len);for(let i=0;i<len;i++)pcmFloat[i]=f32_48k[i*2];}
-  const int16=new Int16Array(pcmFloat.length);
-  for(let i=0;i<pcmFloat.length;i++){const s=Math.max(-1,Math.min(1,pcmFloat[i]));int16[i]=s<0?s*32768:s*32767;}
-  if(fmtKey==='mp3'&&typeof lamejs!=='undefined'){
-    const enc=new lamejs.Mp3Encoder(1,sr,192), parts=[];
-    for(let i=0;i<int16.length;i+=1152){const b=enc.encodeBuffer(int16.subarray(i,i+1152));if(b.length)parts.push(new Uint8Array(b));}
-    const end=enc.flush(); if(end.length) parts.push(new Uint8Array(end));
-    return {blob:new Blob(parts,{type:'audio/mpeg'}),ext:'mp3',mime:'audio/mpeg'};
+function extractPcmFromWav(bytes) {
+  if (bytes.length < 44 || bytes[0] !== 82 || bytes[1] !== 73 || bytes[2] !== 70 || bytes[3] !== 70) return { pcm: bytes, sr: 24000 };
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let pos = 12, sr = 24000;
+  while (pos + 8 <= bytes.length) {
+    const id = String.fromCharCode(bytes[pos], bytes[pos+1], bytes[pos+2], bytes[pos+3]);
+    const sz = dv.getUint32(pos + 4, true);
+    if (id === "fmt " && pos + 16 <= bytes.length) sr = dv.getUint32(pos + 12, true) || 24000;
+    if (id === "data") return { pcm: bytes.subarray(pos + 8, Math.min(bytes.length, pos + 8 + sz)), sr };
+    pos += 8 + sz + (sz & 1);
   }
-  const wavBuf=new ArrayBuffer(44+int16.byteLength), dv=new DataView(wavBuf), ws=(o,s)=>{for(let i=0;i<s.length;i++)dv.setUint8(o+i,s.charCodeAt(i));};
-  ws(0,'RIFF');dv.setUint32(4,36+int16.byteLength,true);ws(8,'WAVE');ws(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);
-  dv.setUint32(24,sr,true);dv.setUint32(28,sr*2,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);ws(36,'data');dv.setUint32(40,int16.byteLength,true);
-  new Uint8Array(wavBuf,44).set(new Uint8Array(int16.buffer));
-  return {blob:new Blob([wavBuf],{type:'audio/wav'}),ext:'wav',mime:'audio/wav'};
+  return { pcm: bytes.subarray(44), sr };
 }
-function buildSrtClient(turns, totalDurSec, introOffSec) {
-  if(!turns||!turns.length) return '';
-  const spoken=Math.max(1,totalDurSec-(introOffSec||0)), weights=turns.map(t=>Math.max(4,String(t.text||'').replace(/<[^>]+>/g,' ').trim().length)), tot=weights.reduce((a,b)=>a+b,0)||1;
-  let cur=introOffSec||0;
-  return turns.map((t,i)=>{const d=spoken*(weights[i]/tot),st=cur,en=cur+d;cur=en;const clean=String(t.text||'').replace(/<[^>]+>/g,' ').replace(/\s{2,}/g,' ').trim(), pref=($('cfg-dialogueType').value==='dual'&&t.speaker)?(t.speaker+': '):''; return `${i+1}\n${fmtSrt(st)} --> ${fmtSrt(en)}\n${pref}${clean}`;}).join('\n\n')+'\n';
+function buildWavFromPcmSegments(segments, sampleRate, gapMs) {
+  const gapBytes = Math.max(0, Math.round((sampleRate * gapMs) / 1000)) * 2;
+  const totalPcm = segments.reduce((a, b) => a + b.length, 0) + Math.max(0, segments.length - 1) * gapBytes;
+  const buf = new ArrayBuffer(44 + totalPcm);
+  const dv = new DataView(buf), out = new Uint8Array(buf);
+  const ws = (off, s) => { for (let i = 0; i < s.length; i++) out[off + i] = s.charCodeAt(i); };
+  ws(0, "RIFF"); dv.setUint32(4, 36 + totalPcm, true); ws(8, "WAVE");
+  ws(12, "fmt "); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, sampleRate, true); dv.setUint32(28, sampleRate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+  ws(36, "data"); dv.setUint32(40, totalPcm, true);
+  let off = 44;
+  segments.forEach((seg, idx) => { out.set(seg, off); off += seg.length; if (idx < segments.length - 1) off += gapBytes; });
+  return { blob: new Blob([buf], { type: "audio/wav" }), bytes: out, durationSec: totalPcm / (sampleRate * 2) };
 }
-async function spliceBranding48k(narr48k) {
-  const sr=48000, gapN=Math.floor(sr*(Number($('cfg-brandGapMs').value||350)/1000));
-  const intro=$('cfg-enableIntroTag').checked?await loadAudioSlotFloat32('intro',sr):null, pos=$('cfg-bumperPosition').value;
-  const b1=(pos!=='none')?await loadAudioSlotFloat32('b1',sr):null, b2=(pos==='dual_50_75'||pos==='dual_custom')?((await loadAudioSlotFloat32('b2',sr))||b1):null;
-  const parts=[]; let introOffSec=0;
-  if(intro){parts.push(intro,new Float32Array(gapN));introOffSec=(intro.length+gapN)/sr;}
-  const plan=[];
-  if(b1&&pos!=='none'){if(pos==='dual_50_75')plan.push([50,b1],[75,b2||b1]); else if(pos==='dual_custom')plan.push([Number($('cfg-bumperCustomPct').value||50),b1],[Number($('cfg-bumperCustomPct2').value||75),b2||b1]); else plan.push([pos==='custom'?Number($('cfg-bumperCustomPct').value||50):Number(pos),b1]);}
-  plan.sort((a,b)=>a[0]-b[0]); let cursor=0;
-  plan.forEach(([pct,clip])=>{const sp=findQuietestSplit(narr48k,Math.floor(narr48k.length*(pct/100)),sr);if(sp>cursor)parts.push(narr48k.subarray(cursor,sp),new Float32Array(gapN));parts.push(clip,new Float32Array(gapN));cursor=sp;});
-  if(cursor<narr48k.length) parts.push(narr48k.subarray(cursor));
-  const out=new Float32Array(parts.reduce((s,a)=>s+a.length,0)); let off=0; parts.forEach(a=>{out.set(a,off);off+=a.length;});
-  return {audio:out,introOffSec};
+function buildBidiSrt(turns, totalDurSec, useBidi) {
+  const isDual = $("cfg-dlg").value === "dual";
+  const weights = turns.map(t => Math.max(4, String(t.text || "").replace(/<[^<>]{1,28}>/g, " ").trim().length));
+  const totW = weights.reduce((a, b) => a + b, 0) || 1;
+  let cur = 0; const blocks = [];
+  turns.forEach((t, i) => {
+    const seg = totalDurSec * (weights[i] / totW);
+    const s0 = cur, s1 = cur + seg; cur = s1;
+    const clean = String(t.text || "").replace(/<[^<>]{1,28}>/g, " ").replace(/\|([^|]+)\|/g, " ($1) ").replace(/\s{2,}/g, " ").trim();
+    const line = (isDual && t.speaker ? `${t.speaker}: ` : "") + clean;
+    const finalLine = (useBidi && /[\u0621-\u064a]/.test(line)) ? ("\u202b" + line + "\u202c") : line;
+    blocks.push(`${i + 1}\n${fmtSrt(s0)} --> ${fmtSrt(s1)}\n${finalLine}`);
+  });
+  return blocks.join("\n\n") + "\n";
 }
 
-async function render10sAbPreviewUi() {
-  $('ab-status').textContent='⏳ Rendering 10s Dry vs. Wet A/B in browser...';
+async function runTtsMasterLoop() {
+  const { turns, err } = parseTurnsSafe($("txt-json").value);
+  if (err || !turns.length) return setStatus("Need valid TTS JSON turns first.", "#f59e0b");
+  const batches = splitBatches(turns);
+  CANCEL_FLAG = false;
+  $("btn-run-tts").disabled = true;
+  const chips = batches.map((_, i) => ({ idx: i + 1, state: "", icon: "⏳", meta: "queued" }));
+  setChips(chips);
+  const pcmSegs = []; let sr = 24000;
   try {
-    const full=await loadAudioSlotFloat32('base',48000); if(!full) throw new Error('Select a Base Track or synthesize TTS first.');
-    const stS=Math.max(0,Number($('inp-ab-start').value||0)), slice=full.subarray(Math.min(full.length-1,Math.floor(stS*48000)),Math.min(full.length,Math.floor((stS+10)*48000)));
-    const wet=applyLinearLoudness(await applyWebAudio48kDsp(slice),$('cfg-loudnormPreset').value);
-    setAudioPlayerSrc('aud-ab-dry',encodeFloat32ToAudioBlob(slice,'wav48').blob); setAudioPlayerSrc('aud-ab-wet',encodeFloat32ToAudioBlob(wet,'wav48').blob);
-    $('ab-box').style.display='flex'; $('ab-status').textContent='✅ 10s A/B Ready (0 API · 0 Server RAM)!';
-  } catch(e){$('ab-status').textContent='❌ '+e.message;}
-}
-
-async function finishMasterAndSaveToDrive(raw48k, turns, usedCacheIds) {
-  setStepper(3,'active','48kHz WebAudio DSP & 2xBump'); setProgress(75,'Applying 48kHz DSP + Reverb...');
-  const dsp=await applyWebAudio48kDsp(raw48k), spliced=await spliceBranding48k(dsp), mastered=applyLinearLoudness(spliced.audio,$('cfg-loudnormPreset').value), durSec=mastered.length/48000;
-  setStepper(4,'active','Encoding & Saving to Drive'); setProgress(88,'Encoding audio & SRT captions...');
-  const enc=encodeFloat32ToAudioBlob(mastered,$('sel-export-fmt').value), fileName=resolveSmartBaseName()+'.'+enc.ext;
-  const srtText=$('cfg-exportSidecarSrt').checked?buildSrtClient(turns,durSec,spliced.introOffSec):'';
-  STATE.lastExportBlob=enc.blob; STATE.lastExportName=fileName; STATE.lastSrtText=srtText;
-  setAudioPlayerSrc('main-player',enc.blob); $('player-wrap').style.display='block';
-  const u8=new Uint8Array(await enc.blob.arrayBuffer()), mb=(u8.length/1048576);
-  if (u8.length > 36 * 1024 * 1024) {
-    setStepper(4,'done',`Ready locally (${fmtDur(durSec)})`); setProgress(100,'Ready for local Download','warn');
-    setStatus(`⚠️ File is ${mb.toFixed(1)} MB (>36 MB Apps Script upload cap). Click 'Download Audio' below or switch format to MP3 (192k)!`,'#f59e0b');
-    return;
-  }
-  setProgress(94,`Uploading ${mb.toFixed(1)} MB to Drive...`);
-  const saved=await apiCall('saveMasterAudio',{fileName,mimeType:enc.mime,audioBase64:uint8ToBase64(u8),srtText,usedCacheIds:usedCacheIds||[]});
-  setStepper(4,'done',`Saved (${fmtDur(durSec)})`); setProgress(100,`Done: ${fileName}`,'ok');
-  $('export-card').style.display='block';
-  $('export-card').innerHTML=`📦 <b>${esc(saved.audioFile.name)}</b> (${fmtDur(durSec)} · ${mb.toFixed(2)} MB) → Drive <code>${esc(saved.episodeFolder)}</code> · <a href="${esc(saved.audioFile.webViewLink)}" target="_blank">Open in Drive</a>`+(saved.srtFile?` · <a href="${esc(saved.srtFile.webViewLink)}" target="_blank">SRT CC</a>`:'');
-  setStatus(`✅ Master exported & saved to Google Drive: ${saved.audioFile.name}`,'#22c55e');
-  logLine(`DONE: ${saved.audioFile.name} (${fmtDur(durSec)}) | Cache purged: ${saved.cachePurged.removed}`);
-}
-
-async function runStandaloneMasteringUi() {
-  try { const base48=await loadAudioSlotFloat32('base',48000); if(!base48) return setStatus('Select a Base Track or synthesize TTS first.','#f59e0b'); let turns=[]; try{turns=parseTurnsFromText($('txt-json').value);}catch(e){} await finishMasterAndSaveToDrive(base48,turns,[]); }
-  catch(e){setStepper(3,'err','Error');setStatus('❌ Mastering error: '+e.message,'#ef4444');}
-}
-function cancelActiveTtsUi() { STATE.ttsCancel=true; setStatus('⏹️ Stopping after current chunk...','#f59e0b'); }
-
-async function runSerialTtsMasterUi() {
-  const val=validateJsonInternal($('txt-json').value); if(!val.ok){validateJsonUi();return setStatus('⏸️ Fix JSON validation issues first.','#f59e0b');}
-  const turns=JSON.parse(val.fixed), batches=splitTurnsIntoBatches(turns), cfg=readConfigFromUi();
-  STATE.ttsCancel=false; $('btn-run-tts').disabled=true;
-  const chips=batches.map((_,i)=>({txt:`⏳ #${i+1}`,cls:''})), wavChunksF32=[], usedCacheIds=[];
-  const actx=new (window.AudioContext||window.webkitAudioContext)();
-  try {
-    setStepper(2,'active',`0/${batches.length} chunks`); renderChips(chips);
-    logLine(`🚀 Serial GAS TTS started: ${batches.length} chunk(s) | ${cfg.ttsModel}`,true);
-    for(let i=0;i<batches.length;i++){
-      if(STATE.ttsCancel) throw new Error('Cancelled by user (Drive cache preserved).');
-      chips[i]={txt:`🎙️ #${i+1}`,cls:'run'}; renderChips(chips);
-      setProgress(Math.round(((i+0.3)/batches.length)*70),`Synthesizing Chunk ${i+1}/${batches.length}...`);
-      STATE.apiCounts.tts++; updateQuotaPill();
-      const r=await apiCall('ttsChunk',{turns:batches[i],chunkIndex:i+1,dialogueType:cfg.dialogueType,s1Name:cfg.s1Name,s1Voice:cfg.s1Voice,s2Name:cfg.s2Name,s2Voice:cfg.s2Voice,ttsModel:cfg.ttsModel,textNormalization:cfg.textNormalization,resumeChunkCache:cfg.resumeChunkCache,autoShiftTts:cfg.autoShiftTts});
-      if(r.cacheFileId) usedCacheIds.push(r.cacheFileId);
-      const dec=await actx.decodeAudioData(base64ToUint8(r.wavBase64).slice().buffer), off=new OfflineAudioContext(1,Math.ceil(dec.duration*48000),48000), sNode=off.createBufferSource();
-      sNode.buffer=dec; sNode.connect(off.destination); sNode.start(0); wavChunksF32.push((await off.startRendering()).getChannelData(0));
-      chips[i]={txt:(r.cacheHit?'♻️':'✅')+` #${i+1}`,cls:r.cacheHit?'cache':'ok'}; renderChips(chips);
-      logLine(`Chunk ${i+1}/${batches.length}: ${r.cacheHit?'Drive Cache Hit':(r.modelUsed+' via '+r.keyLabel)} (${dec.duration.toFixed(1)}s)`);
+    for (let i = 0; i < batches.length; i++) {
+      if (CANCEL_FLAG) throw new Error("Stopped by user.");
+      chips[i].state = "running"; chips[i].icon = "🎙️"; chips[i].meta = `${batches[i].length}t`; setChips(chips);
+      setProgress(((i + 0.3) / batches.length) * 90);
+      setStatus(`🎙️ Synthesizing Chunk ${i + 1}/${batches.length} via ${$("tts-model").value}...`, "#38bdf8");
+      const res = await callBackend("synthesizeTtsChunk", {
+        turns: batches[i], chunkIndex: i, dialogueType: $("cfg-dlg").value,
+        s1Name: $("cfg-s1n").value, s1Voice: $("cfg-s1v").value, s2Name: $("cfg-s2n").value, s2Voice: $("cfg-s2v").value,
+        ttsModel: $("tts-model").value, textNorm: $("tts-tn").value,
+        rotationMode: $("cfg-rot").value, autoShiftTts: $("tts-shift").checked
+      });
+      (res.wavChunksBase64 || []).forEach(b64 => {
+        const ex = extractPcmFromWav(b64ToBytes(b64));
+        sr = ex.sr || sr;
+        pcmSegs.push(ex.pcm);
+      });
+      chips[i].state = "done"; chips[i].icon = "✅"; chips[i].meta = res.modelUsed.includes("lite") ? "lite" : "ok"; setChips(chips);
+      logLine(`TTS Chunk ${i + 1}/${batches.length} OK via ${res.modelUsed} (${res.keyLabel})`);
     }
-    const gapN=Math.floor(48000*0.45), stitched=new Float32Array(wavChunksF32.reduce((s,a)=>s+a.length,0)+Math.max(0,wavChunksF32.length-1)*gapN);
-    let pos=0; wavChunksF32.forEach((a,idx)=>{stitched.set(a,pos);pos+=a.length+(idx<wavChunksF32.length-1?gapN:0);});
-    wavChunksF32.length=0;
-    STATE.lastMasterWavU8=new Uint8Array(await encodeFloat32ToAudioBlob(stitched,'wav48').blob.arrayBuffer());
-    await finishMasterAndSaveToDrive(stitched,turns,usedCacheIds);
-  } catch(e){setStepper(2,'err','Stopped');setProgress(0,e.message,'warn');setStatus('❌ '+e.message,'#ef4444');logLine('TTS ERROR: '+e.message);}
-  finally { await actx.close(); $('btn-run-tts').disabled=false; }
-}
+    const stitched = buildWavFromPcmSegments(pcmSegs, sr, Number($("tts-gap").value || 450));
+    LAST_WAV_BLOB = stitched.blob;
+    let binStr = "";
+    for (let i = 0; i < stitched.bytes.length; i += 8192) binStr += String.fromCharCode.apply(null, stitched.bytes.subarray(i, i + 8192));
+    LAST_WAV_B64 = btoa(binStr);
+    LAST_SRT_TEXT = buildBidiSrt(turns, stitched.durationSec, $("tts-bidi").checked);
+    const rawBase = ($("tts-out-name").value.trim() || $("sel-ep").value || "Episode").replace(/^Tagged_/i, "");
+    LAST_OUT_BASE = ($("tts-tag").checked ? "Tagged_" : "") + rawBase;
+    $("fl-dur").value = Math.round(stitched.durationSec);
+    refreshAllPlans();
 
-function downloadLastBlob(kind) {
-  const blob=(kind==='srt')?new Blob(['\uFEFF'+STATE.lastSrtText],{type:'text/plain;charset=utf-8'}):STATE.lastExportBlob;
-  const name=(kind==='srt')?(STATE.lastExportName.replace(/\.[^.]+$/,'')+'.srt'):STATE.lastExportName;
-  if(!blob) return setStatus('Nothing exported yet.','#f59e0b');
-  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    const audUrl = URL.createObjectURL(LAST_WAV_BLOB);
+    $("tts-audio-box").style.display = "block";
+    $("tts-audio-box").innerHTML = `✅ <b>${LAST_OUT_BASE}.wav</b> — ⏱ ${fmtClock(stitched.durationSec)} · 💾 ${(stitched.bytes.length / 1048576).toFixed(2)} MB · 💬 BiDi SRT Ready (${turns.length} cues)<audio controls src="${audUrl}"></audio>`;
+    $("btn-dl-wav").style.display = "inline-block";
+    $("btn-dl-srt").style.display = "inline-block";
+    $("btn-save-wav").style.display = "inline-block";
+    setProgress(100); setStatus(`✅ Master WAV stitched (${fmtClock(stitched.durationSec)}) + Flow duration auto-locked!`, "#22c55e");
+  } catch (e) {
+    setStatus("❌ TTS failed: " + e.message, "#ef4444");
+    logLine("TTS error: " + e.message);
+  } finally { $("btn-run-tts").disabled = false; }
 }
-async function runBackendSelfTestUi() {
-  setStatus('🧪 Running 6-Point Backend & Drive v3 Self-Test...','#38bdf8');
+function downloadStitchedWav() { if (LAST_WAV_BLOB) triggerDownload(`${LAST_OUT_BASE}.wav`, LAST_WAV_BLOB, "audio/wav"); }
+function downloadGeneratedSrt() { if (LAST_SRT_TEXT) triggerDownload(`${LAST_OUT_BASE}.srt`, "\uFEFF" + LAST_SRT_TEXT, "text/plain;charset=utf-8"); }
+async function saveWavAndSrtToDrive() {
+  if (!LAST_WAV_B64) return;
   try {
-    const r=await apiCall('selfTest',{}), lines=[`# MONAD TTS Studio ${r.version} (${r.buildTs}) — Backend Self-Test`,`Host: ${IS_NATIVE_GAS?'Native Apps Script':'GitHub Pages / Google Sites Remote'}`,''];
-    (r.checks||[]).forEach(c=>lines.push(`- [${c.status}] ${c.test}: ${c.detail}`)); $('txt-diag').value=lines.join('\n');
-    setStatus(r.ok?`✅ All ${(r.checks||[]).length}/${(r.checks||[]).length} Backend Self-Tests PASSED (0 API)!`:'⚠️ Some Backend Self-Tests failed.',r.ok?'#22c55e':'#f59e0b');
-  } catch(e){setStatus('❌ Self-Test error: '+e.message,'#ef4444');}
+    setStatus("☁️ Saving Master WAV & BiDi SRT to Drive Episode Folder...", "#38bdf8");
+    const w = await callBackend("saveEpisodeFile", { hubFolder: $("cfg-hub").value.trim(), episodeFolder: $("sel-ep").value, baseName: LAST_OUT_BASE, ext: ".wav", mimeType: "audio/wav", base64Data: LAST_WAV_B64 });
+    const s = await callBackend("saveEpisodeFile", { hubFolder: $("cfg-hub").value.trim(), episodeFolder: $("sel-ep").value, baseName: LAST_OUT_BASE, ext: ".srt", mimeType: "text/plain;charset=utf-8", textContent: "\uFEFF" + LAST_SRT_TEXT });
+    setStatus(`✅ Saved to Drive: ${w.file.name} & ${s.file.name}`, "#22c55e");
+  } catch (e) { setStatus("❌ " + e.message, "#ef4444"); }
 }
-function copyDiagUi() { navigator.clipboard.writeText($('txt-diag').value||''); setStatus('📋 Report copied.','#22c55e'); }
 
-(function initStudio() {
-  const vHtml=VOICE_CATALOG.map(([v,p])=>`<option value="${v}">${v} (${p})</option>`).join('');
-  $('cfg-s1Voice').innerHTML=vHtml; $('cfg-s2Voice').innerHTML=vHtml; $('cfg-s1Voice').value='Charon'; $('cfg-s2Voice').value='Sulafat';
-  $('cfg-flowTheme').innerHTML=Object.entries(FLOW_THEMES).map(([k,v])=>`<option value="${k}">${esc(v.label)}</option>`).join(''); $('cfg-flowTheme').value='sacred_safe_space';
-  $('txt-raw').value=localStorage.getItem('MONAD_DRAFT_RAW')||''; $('txt-json').value=localStorage.getItem('MONAD_DRAFT_JSON')||'';
-  $('txt-raw').addEventListener('input',()=>{localStorage.setItem('MONAD_DRAFT_RAW',$('txt-raw').value);updatePlanCards();});
-  $('txt-json').addEventListener('input',()=>{localStorage.setItem('MONAD_DRAFT_JSON',$('txt-json').value);updatePlanCards();});
-  $('pill-host').textContent=IS_NATIVE_GAS?'⚡ Apps Script Native':'🌐 GitHub / Google Sites';
-  if(IS_NATIVE_GAS) connectAndBootstrap();
-  else {
-    $('inp-gas-url').value=STATE.gasUrl; $('inp-gas-token').value=STATE.gasToken;
-    if(STATE.gasUrl) connectAndBootstrap();
-    else { $('remote-conn-card').style.display='block'; setStatus('🔌 Paste your Apps Script Web App /exec URL above and click Connect.','#f59e0b'); }
-  }
-  updateReverbCard(); updatePlanCards();
-})();
+function runLocalSelfCheck() {
+  const sample = Array.from({ length: 80 }, (_, i) => ({ speaker: "الشيخ جيمناي", style: "", text: `جملة اختبار رقم ${i + 1}!` }));
+  $("fl-dur").value = "1500"; $("fl-pace").value = "max_10_34";
+  const fp = buildFlowPlan(sample);
+  const srt = buildBidiSrt(sample.slice(0, 2), 6.0, true);
+  $("fl-dur").value = "0"; $("fl-pace").value = "adaptive_10_34"; refreshAllPlans();
+  const ok = (fp.count === 441 && fp.audit.ok && srt.includes("\u202b") && srt.includes("\u202c"));
+  $("diag-card").style.display = "block";
+  $("diag-card").className = "card-info " + (ok ? "green" : "amber");
+  $("diag-card").innerHTML = `${ok ? "✅ PASS" : "⚠️ CHECK"} — 25m Flow Plan: <b>${fp.count} scenes</b> (max ${fp.audit.maxIn34s}/10 in 34s, min ${fp.audit.minDur}s) · BiDi SRT Isolation: <b>${srt.includes("\u202b")}</b> · Transport: <b>${IS_GAS_NATIVE ? "GAS Native (google.script.run)" : "GitHub Pages CORS-Free POST"}</b>`;
+}
+
+// ---- Boot ----
+populateVoices();
+if (IS_GAS_NATIVE) {
+  $("pill-env").textContent = "⚡ GAS / Google Sites Native";
+  $("pill-env").className = "pill ok";
+  bootstrapStudio();
+} else {
+  $("pill-env").textContent = "🐙 GitHub Pages Bridge";
+  $("gas-bridge-bar").style.display = "block";
+  const savedUrl = localStorage.getItem("MONAD_GAS_EXEC_URL") || "";
+  if (savedUrl) { $("gas-url").value = savedUrl; bootstrapStudio(); }
+}
+refreshAllPlans();
 </script>
 </body>
 </html>
-<!-- === VERIFIED COMPLETE index.html (v4.0.1 — 2026-12-24 22:54 EET) === -->
+<!-- === VERIFIED END OF WEB CP2 (Index.html / index.html) === -->
